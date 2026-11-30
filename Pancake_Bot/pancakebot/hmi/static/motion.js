@@ -1,5 +1,6 @@
 // Pancake Bot HMI: the two 3D pages.
-//   2 Mechanical motion  the CAD prototype of the X/Y/Z gantry (30 Nov 2026), moved by hand.
+//   2 Mechanical motion  the CAD prototype of the X/Y/Z gantry (30 Nov 2026), moved by hand. Its dimensions
+//                        are the true ones: config/machine.json takes its travel, pan and park from it.
 //   3 Combined           the same model driven by a real job: the gantry follows the simulated G-code,
 //                        batter appears where the simulated dispenser put it, the camera photographs
 //                        each layer and the learner scores the pancake.
@@ -23,8 +24,11 @@ const TRAVEL = {x: [-105, 120], y: [-145, 145]};
 // X carriage centre with both axes in the middle. The dispenser isn't in the CAD yet, so the
 // nozzle is drawn hanging straight below this point.
 const CARRIAGE = [189.15, 214.9];
+// G-code (0, 0): the nozzle with both axes at their front-left stops (home). config/machine.json
+// uses the same frame: workspace_mm = the clear travel, pancake_center_mm = the frame middle.
+const HOME = [CARRIAGE[0] + TRAVEL.x[0], CARRIAGE[1] + TRAVEL.y[0]];
 const SPOOL_BOTTOM = [183.9, 251.9, 87.9];  // where the Z string leaves the spool, at rest
-const PAN_CENTER = [X / 2, Y / 2];         // the CAD's reference pan sits centred under the frame, on the table
+const CAD_PAN = {rim: 254, wall: 40};      // the CAD's reference pan: 10", centred under the frame, on the table
 const PAN_FLOOR = GROUND + 3;              // its cooking surface
 const NOZZLE_BODY_TOP = 70;                // schematic dispenser: tip -> top of body, mm
 
@@ -290,7 +294,7 @@ class Combined {
       ["Z spool", [184, 264, 120], "x"],
       ["Nozzle (drawn schematically)", () => this.nozzle.visible ? this.nozzle.position.clone().setY(this.nozzle.position.y + NOZZLE_BODY_TOP) : null, "n"],
       ["Camera (simulated)", () => this.camGroup.children.length ? this.camPos.clone().setY(this.camPos.y + 18) : null, "n"],
-      ["12″ pan (simulated)", () => this.panGroup.children.length ? this.panLabel : null, "n"],
+      ["Pan (simulated)", () => this.panGroup.children.length ? this.panLabel : null, "n"],
     ];
     this.viewer = new Viewer(this.stage, labels);       // throws without WebGL (caller handles)
     this.viewer.frame = {y: -70, dist: 1300};           // also fit the camera mast above the frame
@@ -328,11 +332,8 @@ class Combined {
     this.extras.add(noz, this.string, this.stream);
   }
 
-  // machine (G-code) mm -> CAD mm: the config's nominal pan centre sits on the CAD pan centre
-  g2cad(x, y, z) {
-    const [cx, cy] = this.data.cfg.pancake_center_mm;
-    return [PAN_CENTER[0] + x - cx, PAN_CENTER[1] + y - cy, PAN_FLOOR + z];
-  }
+  // machine (G-code) mm -> CAD mm: G-code (0, 0) is the nozzle at the front-left stops
+  g2cad(x, y, z) { return [HOME[0] + x, HOME[1] + y, PAN_FLOOR + z]; }
   g2three(x, y, z) { return toThree(this.g2cad(x, y, z)); }
   carriageOffset(x, y) { const [nx, ny] = this.g2cad(x, y, 0); return [nx - CARRIAGE[0], ny - CARRIAGE[1]]; }
 
@@ -346,7 +347,7 @@ class Combined {
   buildPan(p) {
     this.clearGroup(this.panGroup);
     const r = p.flat_diameter_mm / 2, Rr = p.rim_diameter_mm / 2, h = p.wall_height_mm;
-    const prof = [[0, 0], [r, 0], [r + (Rr - r) * 0.35, h * 0.12], [r + (Rr - r) * 0.72, h * 0.45], [Rr - 2, h * 0.86], [Rr, h]]
+    const prof = [[0, 0], [r, 0], [r + (Rr - r) * 0.35, h * 0.12], [r + (Rr - r) * 0.72, h * 0.45], [r + (Rr - r) * 0.93, h * 0.86], [Rr, h]]
       .map(([a, b]) => new THREE.Vector2(a, b));
     const mat = new THREE.MeshStandardMaterial({color: 0x37393e, roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide});
     const pan = new THREE.Mesh(new THREE.LatheGeometry(prof, 120), mat);
@@ -768,11 +769,14 @@ class Combined {
       : ["", "The configured workspace is bigger than this frame",
          `config/machine.json says ${W} × ${Hh} mm; this frame gives about ${tw} × ${th} mm. If it homes at its front-left stops: ` +
          `workspace_mm [${tw}, ${th}], pancake_center_mm [${-TRAVEL.x[0]}, ${-TRAVEL.y[0]}], park_mm [0, ${th}].`]);
-    const [cx, cy] = cfg.pancake_center_mm;
+    const [cx, cy] = cfg.pancake_center_mm, mid = this.carriageOffset(cx, cy), rim = d.pan.rim_diameter_mm;
+    const panSame = Math.abs(rim - CAD_PAN.rim) < 1 && Math.abs(d.pan.wall_height_mm - CAD_PAN.wall) < 1;
     items.push(["info", "How the two models are lined up",
-      `The config's pan centre (${cx}, ${cy}) is placed at the middle of the frame, where the CAD reference pan sits. ` +
+      `G-code (0, 0) is the nozzle at the front-left stops (home), so the config's pan centre (${cx}, ${cy}) is ` +
+      (Math.hypot(...mid) < 1 ? "the middle of the frame, where the CAD reference pan sits. " : `${where(mid)}. `) +
       `The dispenser isn't in the CAD yet, so the nozzle is drawn hanging under the X carriage centre. ` +
-      `The simulator uses a ${Math.round(d.pan.rim_diameter_mm)} mm (12″) pan; the CAD reference pan is 10″.`]);
+      (panSame ? `The simulated pan is the CAD's 10″ reference pan (Ø${CAD_PAN.rim} mm, ${CAD_PAN.wall} mm tall).`
+               : `The simulator uses a Ø${Math.round(rim)} mm pan; the CAD reference pan is 10″ (Ø${CAD_PAN.rim} mm).`)]);
     box.innerHTML = items.map(([cls, a, b]) => `<li class="${cls}"><strong>${PB.esc(a)}</strong>${PB.esc(b)}</li>`).join("");
   }
 }

@@ -25,7 +25,7 @@ the same code with a different backend.
 No hardware needed. Use Python 3.13. From the repo root:
 
 ```bash
-# macOS / Linux
+# macOS / Linuxpls
 cd Pancake_Bot
 python3.13 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m pancakebot.hmi            # then open http://127.0.0.1:8000
@@ -79,7 +79,7 @@ app moves parts by name.
 | `pancakebot/runner.py` | One pancake = one learning trial (draw layer → photo → measure → … → learn) |
 | `pancakebot/hmi/` | FastAPI server + single-page app with 3 tabs. `motion.py` turns a pancake (or a plan) into the 3D replay: nozzle X/Y/Z, pump vs. nozzle flow, and when batter landed on each spot. `static/motion.js` holds the two 3D tabs |
 | `scripts/` | `experiment.py` (report figures), `fake_esp32.py`, `hil_demo.py`, `sysid.py`, `camera_check.py`, `export_gcode.py`, `make_markers.py` (only for the optional marker mode) |
-| `config/machine.json` | **Every hardware fact lives here.** The ME team edits this file, not the code |
+| `config/machine.json` | **Every hardware fact lives here.** The ME team edits this file, not the code. Travel, park and pan come from the CAD prototype (tab 2) |
 | `docs/PROJECT_PLAN.md` | Approach memo for the professor, survey → decisions, dispenser findings, ME interface contract, 4-week plan |
 | `docs/WIRELESS.md` | Options for getting designs to the ESP32 without a cable (and the camera back) |
 
@@ -87,7 +87,7 @@ app moves parts by name.
 
 | Backend (HMI → Machine) | Motion | Batter + camera | Use it for |
 |---|---|---|---|
-| Simulation | simulated (from the G-code) | simulated: 12" pan on a hob, hose-fed dispenser, camera on a rear mast | developing, training, comparing dispenser designs, demos |
+| Simulation | simulated (from the G-code) | simulated: the CAD's 10" pan, hose-fed dispenser, camera on a rear mast | developing, training, comparing dispenser designs, demos |
 | Robot over Wi-Fi (ESP32) | real: FluidNC on the ESP32, address `pancakebot.local` | real: Wi-Fi snapshot camera (`camera.url`) | the final product. See `docs/WIRELESS.md` |
 | Robot over USB cable | real | real | fallback if Wi-Fi is a problem |
 | Hardware-in-the-loop | **real controller** (or `scripts/fake_esp32.py`) | simulated from the controller's reported positions | bring-up *before batter is loaded* (Wi-Fi link, homing, Z lifts, timing) |
@@ -121,7 +121,7 @@ Size control (8/18) is a parameter of every class.
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest -q        # 70 tests, ~90 s: design, G-code, sim, vision + calibration, learning, LLM (mocked), Wi-Fi/serial/HIL, HMI + 3D replay + security
+.venv/bin/python -m pytest -q        # 73 tests, ~90 s: design, G-code, sim, vision + calibration, learning, LLM (mocked), Wi-Fi/serial/HIL, HMI + 3D replay + security
 ```
 
 ## Security

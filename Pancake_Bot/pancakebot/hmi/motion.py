@@ -135,7 +135,7 @@ def _common(cfg: MachineConfig, job, pan_center, camera_mm=None) -> dict:
         "category": job.design.category,
         "cfg": {"pancake_center_mm": list(cfg.pancake_center_mm), "workspace_mm": list(cfg.workspace_mm),
                 "park_mm": list(cfg.park_mm), "z_enabled": cfg.z.enabled, "z_draw_mm": cfg.z.draw_mm,
-                "z_travel_mm": cfg.z.travel_mm, "line_width_mm": cfg.line_width_mm,
+                "z_travel_mm": cfg.z.travel_mm, "z_clear_mm": cfg.z.clear_mm, "line_width_mm": cfg.line_width_mm,
                 "fill_width_mm": cfg.fill_width_mm},
         "pan": {"center_mm": [round(float(v), 2) for v in pan_center],
                 "rim_diameter_mm": cfg.pan.rim_diameter_mm, "flat_diameter_mm": cfg.pan.flat_diameter_mm,

@@ -1,6 +1,7 @@
 import cv2
 import numpy as np
 
+from pancakebot.config import MachineConfig
 from pancakebot.design.compose import compose
 from pancakebot.design.raster import RasterFrame
 from pancakebot.design.spec import DesignSpec
@@ -20,7 +21,8 @@ def test_marker_calibration_accuracy(cfg):
     m = SimMachine(cfg)
     cal = calibrate(m.capture(), cfg)
     assert cal.n_markers == 4
-    pts = np.array([[0, 0], [220, 0], [220, 220], [0, 220], [110, 110]], float)
+    W, H = cfg.workspace_mm
+    pts = np.array([[0, 0], [W, 0], [W, H], [0, H], [W / 2, H / 2]], float)    # corners of the travel
     px = cv2.perspectiveTransform(pts.reshape(-1, 1, 2), m.camera.H_mm2cam).reshape(-1, 2)
     assert np.abs(cal.img_to_mm(px) - pts).max() < 0.1
 
@@ -53,9 +55,39 @@ def test_dot_calibration_without_markers(cfg):
     m.run_program(dot_program(cfg))
     cal = solve_dots(before, m.capture(), cfg)
     tr = m.truth
-    pts = np.array([[60, 60], [260, 60], [260, 260], [60, 260], [160, 160]], float)
+    pts = np.asarray(cfg.pancake_center_mm) + np.array([[-100, -100], [100, -100], [100, 100], [-100, 100], [0, 0]], float)
     px = cv2.perspectiveTransform((pts * tr.scale + tr.offset_mm).reshape(-1, 1, 2), m.camera.H_mm2cam).reshape(-1, 2)
     assert np.abs(cal.img_to_mm(px) - pts).max() < 0.5      # maps to *commanded* mm: offset absorbed
+
+
+def test_stale_sim_calibration_is_dropped(cfg, tmp_path):
+    """A simulated camera is placed from the config, so its calibration must not outlive a
+    geometry change; a real camera keeps its homography and only gets the new rectified frame."""
+    from pancakebot.vision.autocal import load_calibration, save_calibration
+    m = SimMachine(cfg)
+    before = m.capture()
+    m.run_program(dot_program(cfg))
+    cal = solve_dots(before, m.capture(), cfg)
+    path = tmp_path / "camera_sim.json"
+    save_calibration(cal, path, cfg)
+    assert load_calibration(path, cfg, same_geometry=True) is not None
+    old = MachineConfig()
+    old.workspace_mm, old.pancake_center_mm = (320.0, 320.0), (160.0, 160.0)
+    assert load_calibration(path, old, same_geometry=True) is None
+    real = load_calibration(path, old)
+    assert np.allclose(real.H_img2mm, cal.H_img2mm) and real.size != cal.size
+
+
+def test_pan_floor_found_not_rim(cfg):
+    """The CAD's straight-walled 10" pan: the rim (40 mm higher, so bigger and shifted in the
+    image) is within the radius search band and must not be taken for the floor edge."""
+    from pancakebot.vision.autocal import detect_pan
+    for off in [(0.0, 25.0), (-20.0, 0.0), (25.0, -15.0)]:
+        m = SimMachine(cfg, PlantTruth.preset("ideal"), pan_offset_mm=off)
+        r = Runner(m, cfg, Learner(path=None))
+        cal = r.calibrate_camera()
+        fix = detect_pan(cal.rectify(m.capture()), cal, cfg)
+        assert fix.found and np.allclose(fix.center_mm, m.camera.pan_center, atol=1.5), (off, fix.center_mm)
 
 
 def test_pan_found_and_design_centred(cfg):

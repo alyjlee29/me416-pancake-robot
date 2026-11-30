@@ -48,14 +48,30 @@ def test_grbl_dialect(grbl_cfg):
 def test_nozzle_lifts_for_travel(cfg):
     d, _ = compose(DesignSpec(text_lines=["HI"], pancake_shape="none"), cfg)
     lines = layer_program(plan(d, cfg, Learner(path=None)), 0, cfg)
-    z = None
+    z, g0 = None, []
     for line in lines:
         if line.startswith("G1 Z"):
             z = float(line.split()[1][1:])
         if line.startswith("G0 X"):
-            assert z == cfg.z.travel_mm                      # never travels with the nozzle down
+            g0.append(z)
         if line.startswith("G1 X"):
             assert z == cfg.z.draw_mm                        # dispenses at drawing height
+    # park is outside the pan: the moves from and to it go over the pan wall ...
+    assert g0[0] == g0[-1] == cfg.z.clear_mm > cfg.pan.wall_height_mm
+    assert all(z == cfg.z.travel_mm for z in g0[1:-1])   # ... the rest never travel with the nozzle down
+
+
+def test_default_config_is_the_prototype(cfg):
+    """config.py defaults == config/machine.json == the CAD prototype's travel, park and pan."""
+    from pancakebot.config import MachineConfig
+    assert MachineConfig.load().to_dict() == cfg.to_dict()
+    assert cfg.workspace_mm == (225.0, 290.0) and cfg.pancake_center_mm == (105.0, 145.0)
+    assert cfg.park_mm == (0.0, 290.0) and cfg.pan.rim_diameter_mm == 254.0
+    # the biggest pancake fits the travel with the pan where the CAD has it
+    d, _ = compose(DesignSpec(text_lines=["HI"], diameter_mm=cfg.max_diameter_mm), cfg)
+    job = plan(d, cfg, Learner(path=None))
+    for li in range(len(job.layers)):
+        layer_program(job, li, cfg)
 
 
 def test_dispenser_on_z_is_rejected(cfg):
@@ -98,6 +114,7 @@ def test_trajectory_reports_nozzle_height(cfg):
     assert len(tr["z"]) == len(tr["t"])
     piping = np.diff(tr["e"], prepend=0) > 0
     assert np.allclose(tr["z"][piping], 2.0)           # nozzle down while dispensing
-    assert np.isclose(tr["z"][-1], 8.0) and tr["z"].max() <= 8.0 + 1e-9
+    assert np.isclose(tr["z"][0], cfg.z.clear_mm)      # starts parked, lifted over the pan wall
+    assert np.isclose(tr["z"][-1], 8.0) and tr["z"][np.argmax(tr["z"] <= 8.0 + 1e-9):].max() <= 8.0 + 1e-9
     lift = (tr["z"] > 2.0 + 1e-6) & (tr["z"] < 8.0 - 1e-6)
     assert lift.any()                                  # the lift is interpolated, not a jump

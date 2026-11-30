@@ -4,10 +4,17 @@ Every number the ME team decides (travel, pump, pan, firmware, network, ...)
 lives here so the software never hard-codes hardware facts.
 Load/save as JSON (config/machine.json).
 
-Defaults describe the Nov 2026 design: stacked CoreXY on 2020 V-slot with
-telescoping legs (no base), ESP32 running FluidNC over Wi-Fi, hose-fed batter
-dispenser with a Z unit on the carriage, 12" pan on an induction hob placed
-roughly in the centre by the user.
+Defaults describe the mechanical prototype (CAD state of 30 Nov 2026, shown on
+the HMI's Mechanical motion tab): a 378.8 x 430.8 mm aluminium-rail frame on
+four posts with telescoping legs (no base; rail tops 244-364 mm above the table),
+a Cartesian gantry with one Y motor on each side and the X motor riding on the
+left Y carriage, a Z spool on the X carriage that lowers the dispenser on a
+string, and a 10" pan centred under the frame. Not in the CAD yet, so still
+assumed: the hose-fed batter dispenser and nozzle, the camera mast, and the
+ESP32 running FluidNC over Wi-Fi.
+
+Machine coordinates (the G-code frame): origin = nozzle with both axes at their
+front-left stops (home), +X to the right, +Y toward the back.
 """
 from __future__ import annotations
 
@@ -47,6 +54,7 @@ class ZConfig:
     enabled: bool = True            # Z unit on the carriage (lifts the nozzle between strokes)
     draw_mm: float = 2.0            # nozzle height above the pan surface while dispensing
     travel_mm: float = 8.0          # height for travel moves (clears fresh batter)
+    clear_mm: float = 50.0          # height for moves to and from park: clears the 40 mm pan wall
     speed_mm_s: float = 10.0
 
 
@@ -68,9 +76,11 @@ class GcodeConfig:
 
 @dataclass
 class PanConfig:
-    rim_diameter_mm: float = 305.0      # 12" pan
-    flat_diameter_mm: float = 240.0     # flat cooking surface (measure yours)
-    wall_height_mm: float = 45.0
+    # The CAD's reference pan: 10" (254 mm) across the rim, 40 mm tall, straight 3 mm walls.
+    rim_diameter_mm: float = 254.0
+    flat_diameter_mm: float = 248.0     # flat cooking surface: the CAD pan's inside. A real 10" pan
+                                        # with sloped walls has a smaller floor - measure yours
+    wall_height_mm: float = 40.0
     detect: bool = True                 # find the pan with the camera before every pancake
     margin_mm: float = 10.0             # keep batter this far inside the flat surface
 
@@ -90,18 +100,22 @@ class CameraConfig:
     calibration: str = "dots"
     aruco_dict: str = "DICT_4X4_50"
     marker_size_mm: float = 30.0
-    marker_centers_mm: dict = field(default_factory=lambda: {
-        "0": [5.0, 5.0], "1": [315.0, 5.0],
-        "2": [315.0, 315.0], "3": [5.0, 315.0]})
+    marker_centers_mm: dict = field(default_factory=lambda: {      # corners of the travel, outside the pan
+        "0": [5.0, 5.0], "1": [220.0, 5.0],
+        "2": [220.0, 285.0], "3": [5.0, 285.0]})
 
 
 @dataclass
 class MachineConfig:
-    workspace_mm: tuple = (320.0, 320.0)          # X, Y nozzle travel (measure on the real gantry)
-    pancake_center_mm: tuple = (160.0, 160.0)     # nominal pan centre; the camera refines it
+    # X, Y nozzle travel: the prototype's clear travel, X -105..+120 and Y -145..+145 mm from the
+    # frame middle (from its collision check in 5 mm steps), counted from the front-left stops
+    workspace_mm: tuple = (225.0, 290.0)
+    pancake_center_mm: tuple = (105.0, 145.0)     # frame middle, where the CAD pan sits; the camera refines it
     default_diameter_mm: float = 150.0
     min_diameter_mm: float = 80.0
-    max_diameter_mm: float = 200.0                # must fit the pan's flat surface
+    # Must fit the pan floor and the X travel: only 105 mm of travel left of the pan centre,
+    # so a 200 mm pancake (+ half a bead) leaves ~2 mm for a pan placed off-centre to the left.
+    max_diameter_mm: float = 200.0
     line_width_mm: float = 3.5                    # target bead width for detail lines/text
     fill_width_mm: float = 6.0                    # target bead width for fills / pancake base
     bead_height_mm: float = 1.5                   # nominal bead height (flow model)
@@ -114,7 +128,7 @@ class MachineConfig:
     mirror_for_flip: bool = True                  # art is drawn mirrored, then flipped
     # Seconds to wait after each shade layer so it browns darker than the next one.
     layer_dwell_s: dict = field(default_factory=lambda: {"dark": 30.0, "medium": 12.0, "light": 0.0})
-    park_mm: tuple = (0.0, 320.0)                 # head parks here (rear corner) for photos
+    park_mm: tuple = (0.0, 290.0)                 # head parks at the rear-left stops for photos
     extruder: ExtruderConfig = field(default_factory=ExtruderConfig)
     z: ZConfig = field(default_factory=ZConfig)
     gcode: GcodeConfig = field(default_factory=GcodeConfig)

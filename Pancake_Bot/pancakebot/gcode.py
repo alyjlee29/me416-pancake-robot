@@ -6,6 +6,7 @@ reset to 0 at the top of every layer program (G92). Each layer is a separate
 program so the job runner can stop, park, photograph and dwell between them.
 With a Z unit the nozzle drops to `z.draw_mm` to dispense and lifts to
 `z.travel_mm` for every travel move, so it never drags through fresh batter.
+Park is outside the pan, so moves to and from it go at `z.clear_mm`, over the pan wall.
 """
 from __future__ import annotations
 
@@ -77,7 +78,7 @@ class GcodeWriter:
             self.emit("M82")
         self.emit(f"G92 {self.ax}0")
         self.e = 0.0
-        self.z_to(self.cfg.z.travel_mm)
+        self.z_to(self.cfg.z.clear_mm)       # the head starts at park, outside the pan wall
 
     def stroke(self, ps: PlannedStroke):
         cfg, ext = self.cfg, self.cfg.extruder
@@ -118,6 +119,7 @@ class GcodeWriter:
 
     def park(self):
         x, y = self.cfg.park_mm
+        self.z_to(self.cfg.z.clear_mm)
         self.emit(f"G0 X{x:.3f} Y{y:.3f} F{self.cfg.travel_speed_mm_s * 60:.0f}")
 
     def dwell(self, seconds: float):

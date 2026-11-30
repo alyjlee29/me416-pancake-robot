@@ -44,7 +44,9 @@ class Runner:
         self.calib_path = calib_path or DATA_DIR / "calibration" / f"camera_{machine.kind}.json"
         self.calib: Calibration | None = None
         if cfg.camera.calibration == "dots":
-            self.calib = load_calibration(self.calib_path)
+            # a simulated camera is placed from the config, so its calibration goes stale when the
+            # geometry changes; a real camera's calibration only gets the new rectified frame
+            self.calib = load_calibration(self.calib_path, cfg, same_geometry=self.auto_calibrate)
         self.abort = False
 
     # ------------------------------------------------------------ camera calibration
@@ -63,7 +65,7 @@ class Runner:
         self.machine.run_program(dot_program(cfg))
         after = self.machine.capture()
         cal = solve_dots(before, after, cfg)
-        save_calibration(cal, self.calib_path)
+        save_calibration(cal, self.calib_path, cfg)
         self.calib = cal
         # registration learned against the old camera calibration no longer applies
         self.learner.data["machine"]["offset_mm"] = [0.0, 0.0]

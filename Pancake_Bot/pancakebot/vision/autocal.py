@@ -12,8 +12,9 @@ nowhere fixed to stick fiducials. Instead:
 
 * Pan detection (every pancake): the edge of the pan's flat floor is found
   in the rectified image (Hough circle with the configured pan size as a
-  prior), and the design is centred in the pan. The floor edge is used, not
-  the rim: the rim sits ~45 mm higher, so perspective shifts it.
+  prior, then refined with the configured floor radius), and the design is
+  centred in the pan. The floor edge is used, not the rim: the rim sits 40 mm
+  higher, so perspective enlarges and shifts it.
 """
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ import cv2
 import numpy as np
 
 from ..config import MachineConfig
-from .calibration import Calibration, CalibrationError
+from .calibration import Calibration, CalibrationError, rect_bounds
 from .segment import segment
 
 DOT_SPACING_MM = 55.0
@@ -66,11 +67,13 @@ def dot_program(cfg: MachineConfig, center=None, small_mm3=40.0, big_mm3=130.0) 
 
 
 def _frame(cfg: MachineConfig):
-    ppm = cfg.camera.rectified_px_per_mm
-    margin = 10.0
-    lo = np.array([-margin, -margin])
-    size = (int((cfg.workspace_mm[0] + 2 * margin) * ppm), int((cfg.workspace_mm[1] + 2 * margin) * ppm))
-    return lo, ppm, size
+    return rect_bounds(cfg)
+
+
+def _geometry(cfg: MachineConfig) -> dict:
+    """The configured machine geometry a calibration was made with."""
+    return {"workspace_mm": [float(v) for v in cfg.workspace_mm],
+            "pancake_center_mm": [float(v) for v in cfg.pancake_center_mm]}
 
 
 def solve_dots(before: np.ndarray, after: np.ndarray, cfg: MachineConfig, center=None,
@@ -110,19 +113,31 @@ def solve_dots(before: np.ndarray, after: np.ndarray, cfg: MachineConfig, center
     return Calibration(H, err, 9, lo, ppm, size)
 
 
-def save_calibration(cal: Calibration, path: Path):
+def save_calibration(cal: Calibration, path: Path, cfg: MachineConfig | None = None):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"H_img2mm": cal.H_img2mm.tolist(), "reproj_err_mm": cal.reproj_err_mm,
-                                "n_points": cal.n_markers, "lo": list(map(float, cal.lo)), "ppm": cal.ppm,
-                                "size": list(cal.size)}, indent=1))
+    d = {"H_img2mm": cal.H_img2mm.tolist(), "reproj_err_mm": cal.reproj_err_mm,
+         "n_points": cal.n_markers, "lo": list(map(float, cal.lo)), "ppm": cal.ppm, "size": list(cal.size)}
+    if cfg is not None:
+        d["geometry"] = _geometry(cfg)
+    path.write_text(json.dumps(d, indent=1))
 
 
-def load_calibration(path: Path) -> Calibration | None:
+def load_calibration(path: Path, cfg: MachineConfig | None = None,
+                     same_geometry: bool = False) -> Calibration | None:
+    """With cfg, the rectified frame follows the current config (the camera -> mm homography
+    doesn't depend on it). same_geometry: return None if the calibration was made for another
+    workspace or pan centre; used for simulated cameras, which are placed from the config, so
+    they move when it changes."""
     if not path.exists():
         return None
     d = json.loads(path.read_text())
-    return Calibration(np.asarray(d["H_img2mm"]), d["reproj_err_mm"], d["n_points"], np.asarray(d["lo"]),
-                       d["ppm"], tuple(d["size"]))
+    if cfg is None:
+        lo, ppm, size = np.asarray(d["lo"]), d["ppm"], tuple(d["size"])
+    else:
+        if same_geometry and d.get("geometry") != _geometry(cfg):
+            return None
+        lo, ppm, size = _frame(cfg)
+    return Calibration(np.asarray(d["H_img2mm"]), d["reproj_err_mm"], d["n_points"], lo, ppm, size)
 
 
 @dataclass
@@ -147,10 +162,39 @@ def detect_pan(rect: np.ndarray, calib: Calibration, cfg: MachineConfig, max_shi
         for x, y, r in circles[0][:6]:
             c_mm = calib.lo + np.array([x, y]) / calib.ppm
             if np.linalg.norm(c_mm - nominal) <= max_shift_mm:
-                cands.append((np.linalg.norm(c_mm - nominal), c_mm, 2 * r / calib.ppm))
+                cands.append((np.linalg.norm(c_mm - nominal), c_mm))
         if cands:
-            _, c_mm, d_mm = min(cands, key=lambda t: t[0])
-            return PanFix(True, c_mm, float(d_mm), f"pan found at ({c_mm[0]:.0f}, {c_mm[1]:.0f}) mm, "
-                                                     f"floor Ø{d_mm:.0f} mm")
+            _, c_mm = min(cands, key=lambda t: t[0])
+            c_mm = _refine_floor(gray.astype(np.float32), calib, c_mm, r_mm)
+            d_mm = cfg.pan.flat_diameter_mm
+            return PanFix(True, c_mm, d_mm, f"pan found at ({c_mm[0]:.0f}, {c_mm[1]:.0f}) mm, floor Ø{d_mm:.0f} mm")
     return PanFix(False, nominal, cfg.pan.flat_diameter_mm,
                   "pan not found - using the nominal centre (is the pan under the camera?)")
+
+
+def _refine_floor(gray: np.ndarray, calib: Calibration, c0_mm: np.ndarray, r_mm: float,
+                  search_mm: float = 25.0, edge_mm: float = 2.0, step_cap: float = 12.0) -> np.ndarray:
+    """The Hough circle may be the rim rather than the floor edge: the rim is higher, so it
+    looks bigger and shifted toward the side away from the camera. With straight walls (the
+    CAD's 10" pan) it falls inside the radius search band. Refine with the configured floor
+    radius: the centre where a circle of that radius crosses a brightness step at the most
+    angles, searched within search_mm of the Hough centre (1 mm grid, then 0.1 mm). Steps are
+    capped at step_cap grey levels, so the bright rim line can't outvote a faint floor edge
+    that runs all the way round."""
+    a = np.linspace(0, 2 * np.pi, 180, endpoint=False)
+    ring = np.c_[np.cos(a), np.sin(a)]
+    r, d = r_mm * calib.ppm, edge_mm * calib.ppm
+
+    def best(c, half_mm, step_mm):
+        g = np.arange(-half_mm, half_mm + 1e-9, step_mm) * calib.ppm
+        C = np.stack(np.meshgrid(g, g), -1).reshape(-1, 2) + c
+
+        def sample(rad):
+            xy = C[:, None, :] + rad * ring[None, :, :]
+            return cv2.remap(gray, xy[..., 0].astype(np.float32), xy[..., 1].astype(np.float32),
+                             cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        return C[np.argmax(np.minimum(np.abs(sample(r + d) - sample(r - d)), step_cap).mean(1))]
+
+    c = best(calib.mm_to_rect_px(c0_mm), search_mm, 1.0)
+    c = best(c, 1.0, 0.1)
+    return calib.lo + c / calib.ppm

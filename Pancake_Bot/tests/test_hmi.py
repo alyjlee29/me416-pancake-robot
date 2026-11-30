@@ -117,7 +117,8 @@ def test_motion_playback(client):
     f = m["frames"]
     assert len({len(f[k]) for k in ("t", "x", "y", "z", "qc", "q")}) == 1 and len(f["t"]) > 100
     assert all(b >= a for a, b in zip(f["t"], f["t"][1:]))
-    assert min(f["z"]) == m["cfg"]["z_draw_mm"] and max(f["z"]) == m["cfg"]["z_travel_mm"]
+    assert min(f["z"]) == m["cfg"]["z_draw_mm"] and max(f["z"]) == m["cfg"]["z_clear_mm"]
+    assert m["cfg"]["z_travel_mm"] in f["z"]            # between strokes, below the pan-wall clearance
     assert [L["shade"] for L in m["layers"]] == ["dark", "light"]
     assert all(len(L["stroke_t"]) == L["strokes"] for L in m["layers"])   # every stroke start found
     assert m["batter"]["png"] and m["camera_mm"] is not None
