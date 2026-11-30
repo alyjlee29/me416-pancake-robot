@@ -48,8 +48,15 @@ def test_hil_trial_learns(grbl_cfg, fake):
     d, _ = compose(DesignSpec(icons=[IconSpec(name="heart", size="medium")], pancake_shape="none",
                               diameter_mm=110), grbl_cfg)
     r = Runner(hil, grbl_cfg, Learner(path=None))
-    s = [r.run(d, "class").meas for _ in range(2)]
+    res = [r.run(d, "class") for _ in range(2)]
+    s = [x.meas for x in res]
+    # the HMI's 3D replay also works from the HIL log (GRBL reports no nozzle height: it is estimated)
+    from pancakebot.hmi.motion import run_motion
+    m = run_motion(hil, res[-1].job, grbl_cfg, res[-1].pan)
     hil.close()
+    assert m["source"] == "run" and m["z_estimated"] and m["batter"] is not None
+    assert len(m["frames"]["t"]) > 10 and m["frames"]["q"] is not None
+    assert len(m["layers"]) == len(res[-1].job.layers) and all(L["stroke_t"] for L in m["layers"])
     assert s[0].detail_f1 > 0.8 and s[1].detail_f1 >= s[0].detail_f1 - 0.02
     # dot calibration runs first (HIL auto-calibrates), so registration is already near zero
     assert all(np.linalg.norm(m.offset_mm) < 0.5 for m in s)

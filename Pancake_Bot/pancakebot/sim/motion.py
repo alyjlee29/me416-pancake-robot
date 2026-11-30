@@ -24,6 +24,8 @@ class Move:
     feed: float                # mm/s (xy) or units/s (e)
     duration: float = 0.0      # dwell
     valve: bool = True         # nozzle shut-off valve open during this move (True if there is no valve)
+    z0: float | None = None    # nozzle height at the start / end of the move (a Z lift is a "dwell"
+    z1: float | None = None    # that only changes z); only used to animate the machine
 
 
 class GcodeParser:
@@ -53,7 +55,7 @@ class GcodeParser:
             n_before = len(moves)
             if line.startswith("$H") or line.startswith("G28"):
                 tgt = np.array([0.0, 0.0, self.pos[2]])
-                moves.append(Move("xy", self.pos.copy(), tgt, self.cfg.travel_speed_mm_s))
+                moves.append(Move("xy", self.pos.copy(), tgt, self.cfg.travel_speed_mm_s, z0=self.z, z1=self.z))
                 self.pos = tgt
                 continue
             words = dict((k, float(v)) for k, v in WORD.findall(line))
@@ -77,7 +79,7 @@ class GcodeParser:
                 if "Z" in words and self.ax != "Z" and abs(words["Z"] - self.z) > 1e-9:
                     zf = self.cfg.z.speed_mm_s if g == 0 else self.feed
                     moves.append(Move("dwell", self.pos.copy(), self.pos.copy(), 0.0,
-                                      abs(words["Z"] - self.z) / max(zf, 1e-6)))
+                                      abs(words["Z"] - self.z) / max(zf, 1e-6), z0=self.z, z1=words["Z"]))
                     self.z = words["Z"]
                 if np.linalg.norm(tgt[:2] - self.pos[:2]) > 1e-9:
                     moves.append(Move("xy", self.pos.copy(), tgt, feed))
@@ -99,6 +101,8 @@ class GcodeParser:
                     self.pos[1] = words["Y"]
             for mv in moves[n_before:]:
                 mv.valve = self.valve
+                if mv.z0 is None:
+                    mv.z0 = mv.z1 = self.z
         return moves
 
 
@@ -126,10 +130,13 @@ def _junction_speeds(moves, accel, jd):
 
 
 def trajectory(moves: list[Move], accel: float, dt: float = 0.01, jd: float = 0.05, t0: float = 0.0):
-    """Returns dict of arrays t, x, y, e (sampled ~every dt, exact move ends included)."""
+    """Returns dict of arrays t, x, y, e, valve and z (nozzle height), sampled ~every dt,
+    exact move ends included."""
     vj, L = _junction_speeds(moves, accel, jd)
     ts, ps = [np.array([t0])], [moves[0].p0[None, :] if moves else np.zeros((1, 3))]
     vs = [np.array([moves[0].valve if moves else True])]
+    zz = lambda v: 0.0 if v is None else v
+    zs = [np.array([zz(moves[0].z0) if moves else 0.0])]
     t = t0
     for i, m in enumerate(moves):
         if m.kind == "xy":
@@ -162,7 +169,10 @@ def trajectory(moves: list[Move], accel: float, dt: float = 0.01, jd: float = 0.
         ps.append(m.p0 + frac * (m.p1 - m.p0))
         ts.append(t + tau)
         vs.append(np.full(len(tau), m.valve))
+        z0, z1 = zz(m.z0), zz(m.z1)
+        zs.append(z0 + (tau / T) * (z1 - z0))
         t += T
     tt = np.concatenate(ts)
     pp = np.vstack(ps)
-    return {"t": tt, "x": pp[:, 0], "y": pp[:, 1], "e": pp[:, 2], "valve": np.concatenate(vs)}
+    return {"t": tt, "x": pp[:, 0], "y": pp[:, 1], "e": pp[:, 2], "valve": np.concatenate(vs),
+            "z": np.concatenate(zs)}

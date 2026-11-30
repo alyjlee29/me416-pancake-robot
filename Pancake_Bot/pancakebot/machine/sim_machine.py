@@ -23,11 +23,15 @@ class SimMachine(Machine):
         self.parser = GcodeParser(cfg)
         self.parser.pos[:2] = cfg.park_mm
         self.last_traj = None
+        # Every program run since the last new_pancake(): its trajectory and the batter flow
+        # that actually left the nozzle. The HMI replays this on the 3D model of the machine.
+        self.motion_log: list[dict] = []
         self._stopped = False
 
     def new_pancake(self):
         self.batter.reset()
         self.parser.pos[:2] = self.cfg.park_mm
+        self.motion_log = []
         self._stopped = False
 
     def run_program(self, lines, progress=None):
@@ -37,9 +41,10 @@ class SimMachine(Machine):
         if not moves:
             return
         traj = trajectory(moves, self.cfg.accel_mm_s2, t0=self.batter.clock)
-        self.batter.run_trajectory(traj, self.cfg.extruder.mm3_per_unit)
+        q = self.batter.run_trajectory(traj, self.cfg.extruder.mm3_per_unit)
         self.batter.settle()
         self.last_traj = traj
+        self.motion_log.append({"traj": traj, "q": q})
         if progress:
             progress({"t": float(traj["t"][-1])})
 

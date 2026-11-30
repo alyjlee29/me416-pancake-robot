@@ -89,3 +89,15 @@ def test_title_cannot_inject_gcode(cfg):
     d, _ = compose(DesignSpec(text_lines=["HI"], title="GO!\n$RST=*\nG0 X999"), cfg)
     lines = full_program(plan(d, cfg, Learner(path=None)), cfg)
     assert "$RST=*" not in lines and "!" not in lines[0]
+
+
+def test_trajectory_reports_nozzle_height(cfg):
+    """The 3D view animates the Z lift: down to draw height to pipe, up for every travel."""
+    moves = GcodeParser(cfg).parse(["G1 Z8 F600", "G0 X10 Y0", "G1 Z2 F600", "G1 X40 Y0 A1 F1200", "G1 Z8 F600"])
+    tr = trajectory(moves, cfg.accel_mm_s2, dt=0.01)
+    assert len(tr["z"]) == len(tr["t"])
+    piping = np.diff(tr["e"], prepend=0) > 0
+    assert np.allclose(tr["z"][piping], 2.0)           # nozzle down while dispensing
+    assert np.isclose(tr["z"][-1], 8.0) and tr["z"].max() <= 8.0 + 1e-9
+    lift = (tr["z"] > 2.0 + 1e-6) & (tr["z"] < 8.0 - 1e-6)
+    assert lift.any()                                  # the lift is interpolated, not a jump
