@@ -1,0 +1,83 @@
+import numpy as np
+import pytest
+
+from pancakebot.design.compose import compose
+from pancakebot.design.spec import DesignSpec, IconSpec
+from pancakebot.learning.learner import Learner
+from pancakebot.machine.fake_grbl import FakeGrbl
+from pancakebot.machine.hil import HILMachine, unwrap_extruder
+from pancakebot.machine.serial_machine import SerialMachine
+from pancakebot.runner import Runner
+
+
+@pytest.fixture
+def fake(grbl_cfg):
+    import os
+    if not hasattr(os, "openpty"):
+        pytest.skip("USB-like emulator needs a Unix pseudo-terminal (the Wi-Fi emulator test still runs)")
+    f = FakeGrbl(grbl_cfg, speedup=50).start()
+    yield f
+    f.close()
+
+
+def test_stream_and_status(grbl_cfg, fake):
+    m = SerialMachine(grbl_cfg, port=fake.port, ack_timeout=5)
+    m.connect()
+    m.home()
+    m.run_program(["G90", "G92 Z0", "G1 X20 Y10 Z0.5 F1200", "G0 X5 Y5"])
+    assert m.state == "Idle" and np.allclose(m.mpos[:2], (5, 5), atol=0.01)
+    m.close()
+
+
+def test_g92_changes_wco_not_machine_position(grbl_cfg, fake):
+    """Regression: re-zeroing the extruder must not look like a huge retraction."""
+    m = SerialMachine(grbl_cfg, port=fake.port, ack_timeout=5)
+    m.connect()
+    m.run_program(["G1 X1 A0.7 F600", "G92 A0", "G1 X2 A0.1 F600"])
+    m.realtime(b"?")
+    import time
+    time.sleep(0.2)
+    assert np.isclose(m.mpos[2], 0.8, atol=1e-3) and np.isclose(m.wco[2], 0.7, atol=1e-3)
+    m.close()
+
+
+def test_hil_trial_learns(grbl_cfg, fake):
+    hil = HILMachine(grbl_cfg, port=fake.port, time_scale=50)
+    hil.connect()
+    hil.home()
+    d, _ = compose(DesignSpec(icons=[IconSpec(name="heart", size="medium")], pancake_shape="none",
+                              diameter_mm=110), grbl_cfg)
+    r = Runner(hil, grbl_cfg, Learner(path=None))
+    s = [r.run(d, "class").meas for _ in range(2)]
+    hil.close()
+    assert s[0].detail_f1 > 0.8 and s[1].detail_f1 >= s[0].detail_f1 - 0.02
+    # dot calibration runs first (HIL auto-calibrates), so registration is already near zero
+    assert all(np.linalg.norm(m.offset_mm) < 0.5 for m in s)
+
+
+def test_unwrap_removes_marlin_style_resets(cfg):
+    t = np.arange(0, 2, 0.05)
+    e = np.r_[np.linspace(0, 0.3, 20), np.linspace(0, 0.3, 20)]       # logical E reset to 0 halfway
+    u = unwrap_extruder(t, e, cfg)
+    assert np.all(np.diff(u) >= -1e-9) and u[-1] > 0.55
+
+
+def test_wifi_link_to_emulated_esp32(grbl_cfg):
+    """Same streaming code over TCP, the way the HMI talks to FluidNC's Telnet port."""
+    f = FakeGrbl(grbl_cfg, speedup=50, network=True).start()
+    try:
+        m = SerialMachine(grbl_cfg, port=f.port, ack_timeout=5)
+        m.connect()
+        m.home()
+        m.run_program(["G90", "G92 A0", "G1 Z2 F600", "G1 X30 Y20 A0.3 F1200", "G1 Z8 F600"])
+        assert m.status()["link"] == "wifi" and np.allclose(m.mpos, (30, 20, 0.3), atol=0.01)
+        m.close()
+    finally:
+        f.close()
+
+
+def test_network_addresses():
+    from pancakebot.machine.serial_machine import network_url
+    assert network_url("fluidnc.local") == "socket://fluidnc.local:23"
+    assert network_url("192.168.0.1:2323") == "socket://192.168.0.1:2323"
+    assert network_url("/dev/tty.usbserial-0001") is None and network_url("COM5") is None

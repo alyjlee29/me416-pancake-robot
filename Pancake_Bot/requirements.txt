@@ -1,0 +1,11 @@
+numpy==2.5.4
+scipy==1.18.1
+opencv-contrib-python-headless==5.0.0.93   # contrib: ArUco + thinning
+fastapi==0.162.7
+uvicorn==0.54.0
+python-multipart==0.0.33
+pydantic==2.14.3
+anthropic==2.8.0
+pyserial==3.5
+matplotlib==3.11.2
+pytest==9.2.0

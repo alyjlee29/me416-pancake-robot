@@ -1,0 +1,15 @@
+Robotic pancake decorator
+
+Like something like an ME360 project, only with iterative learning. You will build a pancake decorating robot, and you will use iterative learning to improve the quality of the art.
+
+Your machine must train on classes of art so that it reproduce them on demand. You will need to find out which categories of art are most valuable to your users.
+
+The machine should use LLM to understand user intent, so if a user says, "I want a birthday cake for Bob", the resulting decoration should say "Happy birthday, Bob."
+
+_____________
+
+The original idea for this was cakes, which is why I'm writing (pan)cake. If you want to try to decorate a cake, I won't stop you. But it's a lot easier to make a bunch of crepes/pancakes and eat the evidence than it is a full cake.
+
+This project is particular in that food is messy, and also perishable. Some things, like icing, are pretty shelf-stable, but that doesn't make them any less sticky.
+
+This project is also particular in that I don't know what it means to "decorate". It could be to add icing, but it could also be to dribble  hot chocolate on. Or maybe sliced strawberries and whipped cream. You guys have to decide this BUT you have to run your approach by me so that we can be sure we're all on the same page. I don't see why a 3D printer extruder nozzle couldn't extrude melted chocolate as easily as plastic

@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
+scratch_out/
+data/uploads/
+data/learned/
+results/*.gcode
+results/camera_check_*.jpg
+results/hil_overlay_*.jpg
+data/calibration/

@@ -1,0 +1,91 @@
+import numpy as np
+
+from pancakebot.design.compose import compose
+from pancakebot.design.spec import DesignSpec
+from pancakebot.gcode import full_program, layer_program
+from pancakebot.learning.learner import Learner
+from pancakebot.planner import plan
+from pancakebot.sim.motion import GcodeParser, trajectory
+
+
+def test_mirror_for_flip(cfg):
+    d, _ = compose(DesignSpec(text_lines=["L"], pancake_shape="none"), cfg)
+    job = plan(d, cfg, Learner(path=None))
+    cx = d.center_mm[0]
+    served = np.vstack([s.pts for s in d.all_strokes()])
+    griddle = np.vstack([s.target for s in job.layers[0]])
+    # the foot of the "L" points +X when served, so it must point -X on the griddle
+    assert served[:, 0].max() - cx > 0 and griddle[:, 0].min() < cx - (served[:, 0].max() - cx) + 1.0
+
+
+def test_extruded_volume_matches_plan(cfg):
+    d, _ = compose(DesignSpec(text_lines=["HI"]), cfg)
+    job = plan(d, cfg, Learner(path=None))
+    for li in range(len(job.layers)):
+        moves = GcodeParser(cfg).parse(layer_program(job, li, cfg))
+        e_draw = sum(m.p1[2] - m.p0[2] for m in moves if m.kind == "xy")
+        planned = sum(float(np.sum(np.diff(ps.s) * 0.5 * (ps.flow[1:] + ps.flow[:-1]))) * cfg.mm3_per_mm(ps.role)
+                      for ps in job.layers[li])
+        assert abs(e_draw * cfg.extruder.mm3_per_unit - planned) / planned < 1e-3
+
+
+def test_retract_balances_prime(cfg):
+    d, _ = compose(DesignSpec(text_lines=["I"], pancake_shape="none"), cfg)
+    job = plan(d, cfg, Learner(path=None))
+    moves = GcodeParser(cfg).parse(layer_program(job, 0, cfg))
+    e_only = [m.p1[2] - m.p0[2] for m in moves if m.kind == "e"]
+    ext = cfg.extruder
+    assert np.isclose(sum(e_only) * ext.mm3_per_unit, ext.prime_mm3 * len(job.layers[0]), rtol=1e-3)  # 5-decimal G-code
+
+
+def test_grbl_dialect(grbl_cfg):
+    d, _ = compose(DesignSpec(text_lines=["HI"]), grbl_cfg)
+    lines = full_program(plan(d, grbl_cfg, Learner(path=None)), grbl_cfg)
+    txt = "\n".join(lines)
+    assert " A" in txt and " E" not in txt and "G4 P" in txt and "$H" in txt and "M82" not in txt
+
+
+def test_nozzle_lifts_for_travel(cfg):
+    d, _ = compose(DesignSpec(text_lines=["HI"], pancake_shape="none"), cfg)
+    lines = layer_program(plan(d, cfg, Learner(path=None)), 0, cfg)
+    z = None
+    for line in lines:
+        if line.startswith("G1 Z"):
+            z = float(line.split()[1][1:])
+        if line.startswith("G0 X"):
+            assert z == cfg.z.travel_mm                      # never travels with the nozzle down
+        if line.startswith("G1 X"):
+            assert z == cfg.z.draw_mm                        # dispenses at drawing height
+
+
+def test_dispenser_on_z_is_rejected(cfg):
+    import pytest
+    cfg.gcode.extruder_axis = "Z"
+    d, _ = compose(DesignSpec(text_lines=["HI"]), cfg)
+    with pytest.raises(ValueError):
+        layer_program(plan(d, cfg, Learner(path=None)), 0, cfg)
+
+
+def test_trajectory_respects_feed_and_corners(cfg):
+    moves = GcodeParser(cfg).parse(["G1 X0 Y0 F1200", "G1 X50 Y0 A1 F1200", "G1 X50 Y50 A2"])
+    tr = trajectory(moves, cfg.accel_mm_s2, dt=0.005)
+    v = np.hypot(np.diff(tr["x"]), np.diff(tr["y"])) / np.diff(tr["t"])
+    assert v.max() <= 20.0 + 1e-6                     # feed limit (1200 mm/min)
+    corner = np.argmin(np.hypot(tr["x"] - 50, tr["y"]))
+    assert v[corner - 1] < 15                          # slows down for the 90 degree corner
+    assert np.isclose(tr["e"][-1], 2.0)
+
+
+def test_gcode_refuses_moves_outside_workspace(cfg):
+    import pytest
+    from pancakebot.gcode import WorkspaceError
+    d, _ = compose(DesignSpec(text_lines=["HI"]), cfg)
+    job = plan(d.translated(250.0, 0.0), cfg, Learner(path=None))      # pan far off to one side
+    with pytest.raises(WorkspaceError):
+        layer_program(job, 0, cfg)
+
+
+def test_title_cannot_inject_gcode(cfg):
+    d, _ = compose(DesignSpec(text_lines=["HI"], title="GO!\n$RST=*\nG0 X999"), cfg)
+    lines = full_program(plan(d, cfg, Learner(path=None)), cfg)
+    assert "$RST=*" not in lines and "!" not in lines[0]

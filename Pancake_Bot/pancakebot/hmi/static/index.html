@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pancake Bot</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="19" rx="14" ry="7" fill="var(--light)"/><ellipse cx="16" cy="15" rx="14" ry="7" fill="var(--medium)"/><path d="M9 14 q7 -5 14 0" stroke="var(--dark)" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>
+    <span>Pancake Bot</span></div>
+  <div class="hstatus"><span id="machinePill" class="pill">…</span><span id="llmPill" class="pill"></span>
+    <button id="estop" class="estop" title="Stop the machine now">STOP</button></div>
+</header>
+
+<div id="staleBanner" class="banner hidden">The Pancake Bot code changed after this server started, so some buttons won't work yet.
+  Restart the server (Ctrl+C in its terminal, then <code>.venv/bin/python -m pancakebot.hmi</code>) and reload this page.</div>
+<main>
+  <!-- 1. DESIGN -->
+  <section class="card" id="designCard">
+    <h2><span class="step">1</span>Design</h2>
+    <nav class="tabs" id="designTabs">
+      <button data-tab="describe" class="on">Describe</button><button data-tab="text">Text</button>
+      <button data-tab="shapes">Shapes</button><button data-tab="logo">Logo / image</button><button data-tab="draw">Draw</button>
+    </nav>
+
+    <div class="tab on" id="tab-describe">
+      <label for="prompt">Tell the machine what you want</label>
+      <textarea id="prompt" rows="3" placeholder="e.g. I want a birthday pancake for Bob"></textarea>
+      <button id="interpret" class="primary">Interpret</button>
+      <p id="intentNote" class="note"></p>
+    </div>
+
+    <div class="tab" id="tab-text">
+      <label>Up to three lines (letters, numbers, ! ? . , ' - + &amp; # ♥)</label>
+      <input class="tline" maxlength="14" placeholder="HAPPY">
+      <input class="tline" maxlength="14" placeholder="BIRTHDAY">
+      <input class="tline" maxlength="14" placeholder="BOB">
+      <p class="hint">Batter lines are ~3.5 mm wide, so keep lines short; letters shrink to fit, down to a legible minimum.</p>
+    </div>
+
+    <div class="tab" id="tab-shapes">
+      <div id="shapeGrid" class="shapegrid"></div>
+      <div id="iconList"></div>
+    </div>
+
+    <div class="tab" id="tab-logo">
+      <label for="file">Upload a logo or simple image (dark artwork on a light background works best)</label>
+      <input type="file" id="file" accept="image/*">
+      <div class="row"><label class="chk"><input type="checkbox" id="logoFill" checked> fill solid areas</label>
+        <label class="chk"><input type="checkbox" id="logoInvert"> light artwork on dark</label>
+        <button id="logoRemove" class="ghost">remove</button></div>
+      <img id="logoThumb" alt="" class="thumb hidden">
+    </div>
+
+    <div class="tab" id="tab-draw">
+      <label>Draw inside the circle (each stroke becomes one line of batter)</label>
+      <canvas id="drawCanvas" width="300" height="300"></canvas>
+      <div class="row"><button id="drawUndo" class="ghost">undo</button><button id="drawClear" class="ghost">clear</button></div>
+    </div>
+
+    <hr>
+    <button id="startOver" class="ghost" title="Clear text, shapes, logo, drawing and description">Start over</button>
+    <label for="size">Pancake size <b id="sizeVal">150 mm</b></label>
+    <input type="range" id="size" min="80" max="200" step="5" value="150">
+    <label for="pshape">Pancake shape</label>
+    <select id="pshape"></select>
+  </section>
+
+  <!-- 2. PREVIEW -->
+  <section class="card" id="previewCard">
+    <h2><span class="step">2</span>Preview</h2>
+    <div class="previewWrap"><svg id="preview" viewBox="0 0 100 100" role="img" aria-label="design preview"></svg></div>
+    <div class="row between">
+      <label class="chk"><input type="checkbox" id="mirror"> show as drawn on the griddle (mirrored)</label>
+      <span class="legend"><i style="background:var(--dark)"></i>first (darkest) <i style="background:var(--medium)"></i>fill <i style="background:var(--light)"></i>base</span>
+    </div>
+    <div id="stats" class="stats"></div>
+    <ul id="warnings" class="warnings"></ul>
+    <div class="row">
+      <select id="mode" title="How this pancake is used for learning">
+        <option value="class">Learn for this art class</option>
+        <option value="repeat">Perfect this exact design (repeat)</option>
+        <option value="off">Don't learn</option>
+      </select>
+      <button id="make" class="primary big">Make it!</button>
+    </div>
+    <button id="gcode" class="ghost">Download G-code</button>
+  </section>
+
+  <!-- 3. MACHINE -->
+  <section class="card" id="machineCard">
+    <h2><span class="step">3</span>Machine</h2>
+    <div class="row">
+      <select id="mkind"><option value="sim">Simulation</option><option value="wifi">Robot over Wi-Fi (ESP32)</option><option value="usb">Robot over USB cable</option><option value="hil">Hardware-in-the-loop (real motion, simulated batter)</option></select>
+      <select id="plant" title="simulated dispenser"><option value="pump_hose">Sim: pump + hose (our design)</option><option value="syringe">Sim: syringe on carriage</option></select>
+    </div>
+    <div class="row"><input id="port" placeholder="fluidnc.local, 192.168.0.1, or /dev/tty.usbserial-0001"><button id="connect" class="ghost">Connect</button></div>
+    <div class="row"><button id="calibrate" class="ghost" title="The machine pipes 9 batter dots into the pan so the camera can map pixels to millimetres. Do it once after mounting the camera or changing the leg height.">Calibrate camera</button><span id="calNote" class="hint"></span></div>
+    <nav class="tabs small" id="imgTabs">
+      <button data-img="live" class="on">Camera</button><button data-img="overlay">Target vs actual</button><button data-img="served">Served (sim)</button>
+    </nav>
+    <div class="imgWrap"><img id="camImg" alt="camera"><p id="imgNote" class="hint"></p></div>
+    <div class="row"><button id="clearGriddle" class="ghost" title="Remove the last pancake and its results">Clear griddle</button></div>
+    <div id="result" class="result"></div>
+    <ol id="events" class="events" reversed></ol>
+  </section>
+
+  <!-- LEARNING -->
+  <section class="card wide" id="learnCard">
+    <h2><span class="step">↻</span>Iterative learning</h2>
+    <p class="hint">Every pancake is a trial: the camera measures line width and position along every stroke and the
+      per-class model updates. Score = 50% shape match (F1) + 30% line-width accuracy + 20% fill coverage.</p>
+    <div id="charts" class="charts"></div>
+    <div class="row">
+      <select id="trainCls"><option value="text">Train: letters &amp; numbers</option><option value="shape">Train: shapes</option><option value="logo">Train: logos</option><option value="all">Train: all classes</option></select>
+      <input id="trainN" type="number" min="1" max="50" value="6" title="pancakes per class">
+      <button id="train" class="primary">Train</button>
+      <button id="resetLearn" class="ghost">Reset learning</button>
+    </div>
+    <div id="thetaTable"></div>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,165 @@
+"""Machine + process configuration.
+
+Every number the ME team decides (travel, pump, pan, firmware, network, ...)
+lives here so the software never hard-codes hardware facts.
+Load/save as JSON (config/machine.json).
+
+Defaults describe the Nov 2026 design: stacked CoreXY on 2020 V-slot with
+telescoping legs (no base), ESP32 running FluidNC over Wi-Fi, hose-fed batter
+dispenser with a Z unit on the carriage, 12" pan on an induction hob placed
+roughly in the centre by the user.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass, field, fields
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = ROOT / "data"
+CONFIG_PATH = ROOT / "config" / "machine.json"
+
+
+@dataclass
+class ExtruderConfig:
+    # "pump"    = hose-fed dispenser: pump (e.g. peristaltic) pushes batter through a hose to the nozzle
+    # "syringe" = container + plunger on the carriage (the earlier Method 2 concept)
+    kind: str = "pump"
+    # Batter volume moved per 1.0 unit of the dispenser axis in G-code.
+    # Pump: measure it - run the pump N revolutions (or N "mm" of the A axis) into a
+    # measuring cup and divide. 1000 mm^3 = 1 mL per unit is a placeholder.
+    mm3_per_unit: float = 1000.0
+    capacity_mm3: float = 500000.0  # reservoir size (pump) or syringe volume
+    prime_mm3: float = 6.0          # pushed before each stroke (fills the nozzle)
+    retract_mm3: float = 25.0       # pulled back after each stroke (pump reverses) - stops drips
+    retract_speed_mm3_s: float = 300.0
+    # Hose dispensers store pressurised batter (~tau x flow). Without a shut-off valve,
+    # suck that volume back at each stroke end and push it back at the next start.
+    pressure_relief: bool = True
+    # Nominal flow dynamics used by the ILC learning filter. A hose is compliant,
+    # so the prior is slow; replace with `python scripts/sysid.py --save` results.
+    tau_s: float = 0.8
+    dead_s: float = 0.15
+
+
+@dataclass
+class ZConfig:
+    enabled: bool = True            # Z unit on the carriage (lifts the nozzle between strokes)
+    draw_mm: float = 2.0            # nozzle height above the pan surface while dispensing
+    travel_mm: float = 8.0          # height for travel moves (clears fresh batter)
+    speed_mm_s: float = 10.0
+
+
+@dataclass
+class GcodeConfig:
+    # "grbl" = GRBL-protocol firmware: FluidNC on ESP32 (recommended), grblHAL, GRBL
+    # "marlin" = Marlin (E axis)
+    dialect: str = "grbl"
+    extruder_axis: str = "A"        # dispenser motor axis (A on FluidNC/GRBL; E on Marlin). Not Z: Z is the nozzle lift
+    # Connection. Wi-Fi: host + tcp_port (FluidNC Telnet = 23). USB: port = /dev/tty.usbserial-...
+    host: str = "fluidnc.local"
+    tcp_port: int = 23
+    port: str = ""
+    baudrate: int = 115200
+    valve_open: str = ""            # optional shut-off valve, e.g. "M62 P0" (FluidNC digital out on)
+    valve_close: str = ""           # e.g. "M63 P0"
+    home_cmd: str = "$H"            # FluidNC homes the axes listed in its config.yaml (XY [+Z]); never the pump
+
+
+@dataclass
+class PanConfig:
+    rim_diameter_mm: float = 305.0      # 12" pan
+    flat_diameter_mm: float = 240.0     # flat cooking surface (measure yours)
+    wall_height_mm: float = 45.0
+    detect: bool = True                 # find the pan with the camera before every pancake
+    margin_mm: float = 10.0             # keep batter this far inside the flat surface
+
+
+@dataclass
+class CameraConfig:
+    # Image source: "url" = Wi-Fi snapshot camera (ESP32-CAM / XIAO ESP32S3 Sense: http://<cam>/capture),
+    # otherwise a USB webcam at `index` on the computer running the HMI.
+    url: str = ""
+    index: int = 0
+    width: int = 1280
+    height: int = 960
+    rectified_px_per_mm: float = 3.0
+    # How camera pixels are tied to machine millimetres:
+    #   "dots"    - one-time: the machine dispenses 9 batter dots at known spots (no markers needed)
+    #   "markers" - ArUco fiducials fixed around the cooking area, re-solved every frame
+    calibration: str = "dots"
+    aruco_dict: str = "DICT_4X4_50"
+    marker_size_mm: float = 30.0
+    marker_centers_mm: dict = field(default_factory=lambda: {
+        "0": [5.0, 5.0], "1": [315.0, 5.0],
+        "2": [315.0, 315.0], "3": [5.0, 315.0]})
+
+
+@dataclass
+class MachineConfig:
+    workspace_mm: tuple = (320.0, 320.0)          # X, Y nozzle travel (measure on the real gantry)
+    pancake_center_mm: tuple = (160.0, 160.0)     # nominal pan centre; the camera refines it
+    default_diameter_mm: float = 150.0
+    min_diameter_mm: float = 80.0
+    max_diameter_mm: float = 200.0                # must fit the pan's flat surface
+    line_width_mm: float = 3.5                    # target bead width for detail lines/text
+    fill_width_mm: float = 6.0                    # target bead width for fills / pancake base
+    bead_height_mm: float = 1.5                   # nominal bead height (flow model)
+    min_cap_height_mm: float = 13.0               # smallest legible letter for this bead
+    max_cap_height_mm: float = 34.0
+    draw_speed_mm_s: float = 20.0
+    fill_speed_mm_s: float = 30.0
+    travel_speed_mm_s: float = 100.0
+    accel_mm_s2: float = 800.0
+    mirror_for_flip: bool = True                  # art is drawn mirrored, then flipped
+    # Seconds to wait after each shade layer so it browns darker than the next one.
+    layer_dwell_s: dict = field(default_factory=lambda: {"dark": 30.0, "medium": 12.0, "light": 0.0})
+    park_mm: tuple = (0.0, 320.0)                 # head parks here (rear corner) for photos
+    extruder: ExtruderConfig = field(default_factory=ExtruderConfig)
+    z: ZConfig = field(default_factory=ZConfig)
+    gcode: GcodeConfig = field(default_factory=GcodeConfig)
+    pan: PanConfig = field(default_factory=PanConfig)
+    camera: CameraConfig = field(default_factory=CameraConfig)
+
+    # ---------- persistence ----------
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "MachineConfig":
+        d = dict(d)
+        subs = {"extruder": ExtruderConfig, "z": ZConfig, "gcode": GcodeConfig, "pan": PanConfig,
+                "camera": CameraConfig}
+        kw = {}
+        for name, sub in subs.items():
+            known = {f.name for f in fields(sub)}
+            kw[name] = sub(**{k: v for k, v in d.pop(name, {}).items() if k in known})
+        known = {f.name for f in fields(cls)}
+        for k in ("workspace_mm", "pancake_center_mm", "park_mm"):
+            if k in d:
+                d[k] = tuple(d[k])
+        return cls(**kw, **{k: v for k, v in d.items() if k in known})
+
+    def save(self, path: Path = CONFIG_PATH) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(self.to_dict(), indent=2))
+
+    @classmethod
+    def load(cls, path: Path = CONFIG_PATH) -> "MachineConfig":
+        if path.exists():
+            return cls.from_dict(json.loads(path.read_text()))
+        return cls()
+
+    # ---------- derived ----------
+    def width_for(self, role: str) -> float:
+        return self.fill_width_mm if role == "fill" else self.line_width_mm
+
+    def speed_for(self, role: str) -> float:
+        return self.fill_speed_mm_s if role == "fill" else self.draw_speed_mm_s
+
+    def mm3_per_mm(self, role: str = "line") -> float:
+        """Nominal batter volume per mm of path for the target bead."""
+        return self.width_for(role) * self.bead_height_mm
+
+    def max_pancake_for_pan(self) -> float:
+        return self.pan.flat_diameter_mm - 2 * self.pan.margin_mm

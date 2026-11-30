@@ -1,0 +1,95 @@
+{
+  "workspace_mm": [
+    320.0,
+    320.0
+  ],
+  "pancake_center_mm": [
+    160.0,
+    160.0
+  ],
+  "default_diameter_mm": 150.0,
+  "min_diameter_mm": 80.0,
+  "max_diameter_mm": 200.0,
+  "line_width_mm": 3.5,
+  "fill_width_mm": 6.0,
+  "bead_height_mm": 1.5,
+  "min_cap_height_mm": 13.0,
+  "max_cap_height_mm": 34.0,
+  "draw_speed_mm_s": 20.0,
+  "fill_speed_mm_s": 30.0,
+  "travel_speed_mm_s": 100.0,
+  "accel_mm_s2": 800.0,
+  "mirror_for_flip": true,
+  "layer_dwell_s": {
+    "dark": 30.0,
+    "medium": 12.0,
+    "light": 0.0
+  },
+  "park_mm": [
+    0.0,
+    320.0
+  ],
+  "extruder": {
+    "kind": "pump",
+    "mm3_per_unit": 1000.0,
+    "capacity_mm3": 500000.0,
+    "prime_mm3": 6.0,
+    "retract_mm3": 25.0,
+    "retract_speed_mm3_s": 300.0,
+    "pressure_relief": true,
+    "tau_s": 0.8,
+    "dead_s": 0.15
+  },
+  "z": {
+    "enabled": true,
+    "draw_mm": 2.0,
+    "travel_mm": 8.0,
+    "speed_mm_s": 10.0
+  },
+  "gcode": {
+    "dialect": "grbl",
+    "extruder_axis": "A",
+    "host": "fluidnc.local",
+    "tcp_port": 23,
+    "port": "",
+    "baudrate": 115200,
+    "valve_open": "",
+    "valve_close": "",
+    "home_cmd": "$H"
+  },
+  "pan": {
+    "rim_diameter_mm": 305.0,
+    "flat_diameter_mm": 240.0,
+    "wall_height_mm": 45.0,
+    "detect": true,
+    "margin_mm": 10.0
+  },
+  "camera": {
+    "url": "",
+    "index": 0,
+    "width": 1280,
+    "height": 960,
+    "rectified_px_per_mm": 3.0,
+    "calibration": "dots",
+    "aruco_dict": "DICT_4X4_50",
+    "marker_size_mm": 30.0,
+    "marker_centers_mm": {
+      "0": [
+        5.0,
+        5.0
+      ],
+      "1": [
+        315.0,
+        5.0
+      ],
+      "2": [
+        315.0,
+        315.0
+      ],
+      "3": [
+        5.0,
+        315.0
+      ]
+    }
+  }
+}

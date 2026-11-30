@@ -1,0 +1,150 @@
+"""Job -> G-code for GRBL-protocol firmware (FluidNC/grblHAL/GRBL: dispenser on
+the A axis) or Marlin (E axis).
+
+Absolute positioning for everything; dispenser position is tracked here and
+reset to 0 at the top of every layer program (G92). Each layer is a separate
+program so the job runner can stop, park, photograph and dwell between them.
+With a Z unit the nozzle drops to `z.draw_mm` to dispense and lifts to
+`z.travel_mm` for every travel move, so it never drags through fresh batter.
+"""
+from __future__ import annotations
+
+import re
+
+import numpy as np
+
+from .config import MachineConfig
+from .geometry import turn_angles
+from .planner import Job, PlannedStroke
+
+
+class WorkspaceError(ValueError):
+    pass
+
+
+def _comment(s: str) -> str:
+    """Text that is safe inside a G-code comment: no line breaks (they would start new,
+    executable lines) and none of GRBL's real-time characters (! ~ ? act even in comments)."""
+    return re.sub(r"[^A-Za-z0-9 _.,:#&+/'-]", "", str(s))[:60]
+
+
+def _compress(pts, flow, max_seg=8.0, ang_tol=np.radians(1.5), flow_tol=0.015):
+    """Drop samples that add nothing (collinear, same flow) to keep the
+    firmware's planner fed with fewer, longer segments."""
+    if len(pts) <= 2:
+        return np.arange(len(pts))
+    keep = [0]
+    ang = turn_angles(pts)
+    acc = 0.0
+    for i in range(1, len(pts) - 1):
+        acc += np.linalg.norm(pts[i] - pts[i - 1])
+        if ang[i] > ang_tol or abs(flow[i] - flow[keep[-1]]) > flow_tol or acc >= max_seg:
+            keep.append(i)
+            acc = 0.0
+    keep.append(len(pts) - 1)
+    return np.asarray(keep)
+
+
+class GcodeWriter:
+    def __init__(self, cfg: MachineConfig):
+        self.cfg = cfg
+        self.ax = cfg.gcode.extruder_axis if cfg.gcode.dialect == "grbl" else "E"
+        if cfg.z.enabled and self.ax == "Z":
+            raise ValueError("Z is the nozzle lift; put the dispenser motor on A (FluidNC/GRBL) or E (Marlin)")
+        self.e = 0.0
+        self.lines: list[str] = []
+
+    def z_to(self, z: float):
+        if self.cfg.z.enabled:
+            self.emit(f"G1 Z{z:.3f} F{self.cfg.z.speed_mm_s * 60:.0f}")
+
+    def emit(self, s: str):
+        self.lines.append(s)
+
+    def e_move(self, d_units: float):
+        if abs(d_units) < 1e-7:
+            return
+        ext = self.cfg.extruder
+        self.e += d_units
+        f = ext.retract_speed_mm3_s / ext.mm3_per_unit * 60.0
+        self.emit(f"G1 {self.ax}{self.e:.5f} F{f:.3f}")
+
+    def header(self, layer_idx: int, shade: str):
+        self.emit(f"; layer {layer_idx} shade={shade}")
+        self.emit("G21")
+        self.emit("G90")
+        if self.cfg.gcode.dialect == "marlin":
+            self.emit("M82")
+        self.emit(f"G92 {self.ax}0")
+        self.e = 0.0
+        self.z_to(self.cfg.z.travel_mm)
+
+    def stroke(self, ps: PlannedStroke):
+        cfg, ext = self.cfg, self.cfg.extruder
+        p = ps.cmd
+        # Last line of defence before metal moves: never command the nozzle off the gantry.
+        W, H = cfg.workspace_mm
+        if not (np.all(np.isfinite(p)) and p[:, 0].min() >= 0 and p[:, 0].max() <= W
+                and p[:, 1].min() >= 0 and p[:, 1].max() <= H):
+            raise WorkspaceError(f"a stroke falls outside the {W:.0f} x {H:.0f} mm workspace - "
+                                 f"make the pancake smaller or move the pan towards the centre")
+        self.emit(f"; stroke {ps.order} cls={ps.cls} role={ps.role} src={ps.src_index}")
+        self.emit(f"G0 X{p[0, 0]:.3f} Y{p[0, 1]:.3f} F{cfg.travel_speed_mm_s * 60:.0f}")
+        self.z_to(cfg.z.draw_mm)
+        valve = bool(cfg.gcode.valve_open)
+        # Without a valve: push back what the last stroke sucked out, plus the volume
+        # a compliant hose stores at this stroke's flow (tau x Q), so flow starts at once.
+        relief = 0.0
+        if not valve and ext.pressure_relief:
+            relief = ext.tau_s * ps.width * cfg.bead_height_mm * ps.speed
+        if valve:
+            self.emit(cfg.gcode.valve_open)       # hose stays pressurised behind a closed valve
+        else:
+            self.e_move((ext.retract_mm3 + ext.prime_mm3 + relief) / ext.mm3_per_unit)
+        idx = _compress(p, ps.flow)
+        vol_per_mm = ps.width * cfg.bead_height_mm
+        f = ps.speed * 60.0
+        for a, b in zip(idx[:-1], idx[1:]):
+            seg = np.linalg.norm(np.diff(p[a:b + 1], axis=0), axis=1)
+            fl = 0.5 * (ps.flow[a:b] + ps.flow[a + 1:b + 1])
+            vol = float(np.sum(seg * fl)) * vol_per_mm
+            self.e += vol / ext.mm3_per_unit
+            self.emit(f"G1 X{p[b, 0]:.3f} Y{p[b, 1]:.3f} {self.ax}{self.e:.5f} F{f:.0f}")
+        if valve:
+            self.emit(cfg.gcode.valve_close)
+        else:
+            self.e_move(-(ext.retract_mm3 + relief) / ext.mm3_per_unit)
+        self.z_to(cfg.z.travel_mm)
+
+    def park(self):
+        x, y = self.cfg.park_mm
+        self.emit(f"G0 X{x:.3f} Y{y:.3f} F{self.cfg.travel_speed_mm_s * 60:.0f}")
+
+    def dwell(self, seconds: float):
+        if seconds <= 0:
+            return
+        if self.cfg.gcode.dialect == "grbl":
+            self.emit(f"G4 P{seconds:.2f}")
+        else:
+            self.emit(f"G4 S{seconds:.2f}")
+
+
+def layer_program(job: Job, layer_idx: int, cfg: MachineConfig) -> list[str]:
+    w = GcodeWriter(cfg)
+    w.header(layer_idx, job.shades[layer_idx])
+    for ps in job.layers[layer_idx]:
+        w.stroke(ps)
+    w.park()
+    return w.lines
+
+
+def full_program(job: Job, cfg: MachineConfig) -> list[str]:
+    """Whole pancake in one file (for running without the camera loop)."""
+    lines = [f"; pancakebot job {job.key} '{_comment(job.design.title)}'", f"; stats {job.stats}",
+             cfg.gcode.home_cmd]
+    for li in range(len(job.layers)):
+        lines += layer_program(job, li, cfg)
+        w = GcodeWriter(cfg)
+        w.dwell(job.dwell_s[li])
+        lines += w.lines
+    return lines
