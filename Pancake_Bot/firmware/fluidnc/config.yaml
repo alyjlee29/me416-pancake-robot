@@ -1,0 +1,125 @@
+# FluidNC config for the Pancake Bot ESP32. GENERATED from config/machine.json by
+# scripts/fluidnc_config.py - edit machine.json and regenerate rather than editing this file.
+# Before flashing: fill in every NO_PIN marked PINS (depends on the controller board) and every
+# value marked MEASURE. Upload as config.yaml (FluidNC web UI > Files, or $Xmodem/Receive=config.yaml
+# from FluidTerm), then restart the ESP32.
+name: Pancake Bot
+board: TBD
+
+stepping:
+  engine: RMT
+  idle_ms: 255              # 255 = motors stay powered, so the squared gantry never drifts
+  pulse_us: 2
+  dir_delay_us: 1
+  disable_delay_us: 0
+
+axes:
+  shared_stepper_disable_pin: NO_PIN
+
+  # X: one motor on the left Y carriage. Homes to the front-left stop.
+  x:
+    steps_per_mm: 80.000   # 200 steps x 16 microsteps / 40 mm per turn
+    max_rate_mm_per_min: 6000.000
+    acceleration_mm_per_sec2: 800.000
+    max_travel_mm: 225.000
+    soft_limits: true        # refuses moves outside 0..max_travel after homing
+    homing:
+      cycle: 2
+      positive_direction: false
+      mpos_mm: 0.000
+      seek_mm_per_min: 2000.000
+      feed_mm_per_min: 200.000
+      settle_ms: 250
+    motor0:
+      limit_neg_pin: NO_PIN      # PINS: limit switch, e.g. gpio.NN:low:pu
+      hard_limits: false
+      pulloff_mm: 1.500
+      stepstick:
+        step_pin: NO_PIN        # PINS: driver team
+        direction_pin: NO_PIN
+        disable_pin: NO_PIN
+
+  # Y: one motor per side. A switch per motor lets FluidNC square the gantry on every $H.
+  y:
+    steps_per_mm: 80.000
+    max_rate_mm_per_min: 6000.000
+    acceleration_mm_per_sec2: 800.000
+    max_travel_mm: 290.000
+    soft_limits: true
+    homing:
+      cycle: 2
+      positive_direction: false
+      mpos_mm: 0.000
+      seek_mm_per_min: 2000.000
+      feed_mm_per_min: 200.000
+      settle_ms: 250
+    motor0:                # left side
+      limit_neg_pin: NO_PIN      # PINS: limit switch, e.g. gpio.NN:low:pu
+      hard_limits: false
+      pulloff_mm: 1.500
+      stepstick:
+        step_pin: NO_PIN        # PINS: driver team
+        direction_pin: NO_PIN
+        disable_pin: NO_PIN
+    motor1:                # right side: its own switch, for squaring
+      limit_neg_pin: NO_PIN      # PINS: limit switch, e.g. gpio.NN:low:pu
+      hard_limits: false
+      pulloff_mm: 1.500
+      stepstick:
+        step_pin: NO_PIN        # PINS: driver team
+        direction_pin: NO_PIN
+        disable_pin: NO_PIN
+
+  # Z: nozzle lift (spool on the X carriage). Z0 = nozzle touching the pan floor. Homes UP first,
+  # so the nozzle is out of the pan before X/Y move; soft limits then keep it above the pan floor.
+  z:
+    steps_per_mm: 100.000     # MEASURE: depends on the spool diameter
+    max_rate_mm_per_min: 600.000
+    acceleration_mm_per_sec2: 200.000
+    max_travel_mm: 60.000
+    soft_limits: true
+    homing:
+      cycle: 1
+      positive_direction: true
+      mpos_mm: 60.000          # MEASURE: nozzle height above the pan floor at the Z switch
+      seek_mm_per_min: 600.000
+      feed_mm_per_min: 100.000
+      settle_ms: 250
+    motor0:
+      limit_pos_pin: NO_PIN      # PINS: limit switch, e.g. gpio.NN:low:pu
+      hard_limits: false
+      pulloff_mm: 1.500
+      stepstick:
+        step_pin: NO_PIN        # PINS: driver team
+        direction_pin: NO_PIN
+        disable_pin: NO_PIN
+
+  # A: batter pump. 1 unit = 1000 mm3 of batter (extruder.mm3_per_unit). Never homed.
+  a:
+    steps_per_mm: 1000.000    # MEASURE: run A 10 units into a measuring cup
+    max_rate_mm_per_min: 36.000
+    acceleration_mm_per_sec2: 28.800
+    max_travel_mm: 1000.000
+    soft_limits: false       # the pump turns forever; its position only grows
+    homing:
+      cycle: 0
+      allow_single_axis: false
+    motor0:
+      stepstick:
+        step_pin: NO_PIN        # PINS: driver team
+        direction_pin: NO_PIN
+        disable_pin: NO_PIN
+
+# Buttons on the robot. They act on the ESP32 directly, even if the Pi has frozen.
+control:
+  feed_hold_pin: NO_PIN       # PINS: Stop button. Pauses mid-stroke; nothing is lost
+  cycle_start_pin: NO_PIN     # PINS: Start button. Resumes after Stop
+  estop_pin: NO_PIN           # PINS: emergency stop. Also wire it to cut the motor power supply
+
+user_outputs:
+  digital0_pin: NO_PIN        # PINS: nozzle pinch valve. M62 P0 opens, M63 P0 closes; set
+                              # gcode.valve_open / valve_close in machine.json to use it
+
+start:
+  must_home: true             # won't move after power-up until it has homed ($H)
+  check_limits: true

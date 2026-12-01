@@ -36,7 +36,7 @@ from ..gcode import full_program  # noqa: E402
 from ..learning import features as F  # noqa: E402
 from ..learning.learner import CLASSES, Learner  # noqa: E402
 from ..learning.training import train  # noqa: E402
-from ..llm.intent import interpret  # noqa: E402
+from ..llm.intent import interpret, llm_configured  # noqa: E402
 from .motion import planned_motion, run_motion  # noqa: E402
 from ..machine.sim_machine import SimMachine  # noqa: E402
 from ..planner import plan  # noqa: E402
@@ -264,7 +264,7 @@ def create_app(cfg: MachineConfig | None = None, allowed_hosts=()) -> FastAPI:
         import os
         return {"shapes": shapes.NAMES, "classes": list(CLASSES), "features": list(F.FEATURES),
                 "machine": st.machine.status(), "busy": st.busy,
-                "llm": bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")),
+                "llm": llm_configured(),
                 "widths": {"line": cfg.line_width_mm, "fill": cfg.fill_width_mm},
                 "defaults": {"host": cfg.gcode.host, "usb": cfg.gcode.port},
                 "calibrated": st.runner.calib is not None or cfg.camera.calibration == "markers",

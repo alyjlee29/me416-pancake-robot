@@ -88,8 +88,8 @@ Software adapts to whatever is built. These values go in `config/machine.json`.
 
 | Item | What software needs | Default in config |
 |---|---|---|
-| Controller | **ESP32 running FluidNC**: two-motor Y axis built in, Wi-Fi, Telnet port 23. Flash once; Wi-Fi is set by command, no reflash. See `docs/WIRELESS.md` | `gcode.dialect = grbl`, `gcode.host` |
-| Axes | X (motor on the left Y carriage), Y (one motor per side, both on the Y axis in FluidNC's config.yaml), **Z = nozzle lift** (spool on the X carriage), **A = batter pump**. Homing cycles in FluidNC: X, Y (and Z), to the **front-left** stops. **Never the pump** | `gcode.extruder_axis = A`, `z.*` |
+| Controller | **ESP32 running FluidNC**: two-motor Y axis built in, Wi-Fi, Telnet port 23. Flash once; Wi-Fi is set by command, no reflash. See `docs/WIRELESS.md`. Its config, `firmware/fluidnc/config.yaml`, is generated from `machine.json` by `scripts/fluidnc_config.py`; fill in the board's pins. The ESP32 owns homing, soft limits and the Stop / Start / E-stop buttons | `gcode.dialect = grbl`, `gcode.host` |
+| Axes | X (motor on the left Y carriage), Y (one motor per side, one limit switch each so FluidNC squares the gantry), **Z = nozzle lift** (spool on the X carriage), **A = batter pump**. Homing: Z up first (nozzle out of the pan), then X and Y to the **front-left** stops. **Never the pump** | `gcode.extruder_axis = A`, `z.*` |
 | Pump volume | Run the A axis N units into a measuring cup: mm³ per unit | `extruder.mm3_per_unit` |
 | Pump direction | Must reverse (suck-back), unless there is a nozzle valve | `extruder.pressure_relief` |
 | Nozzle height | Z zero = nozzle touching the pan floor. Dispense at 2 mm, travel at 8 mm, and 50 mm to and from park so the nozzle clears the 40 mm pan wall. In the CAD the rail tops are 301 mm above the pan floor (legs adjust 244–364 mm above the table), so the Z string must reach that far plus the dispenser | `z.draw_mm`, `z.travel_mm`, `z.clear_mm` |
@@ -103,7 +103,7 @@ Software adapts to whatever is built. These values go in `config/machine.json`.
 | Speeds | 20 mm/s drawing, 30 mm/s fills, 100 mm/s travel, 800 mm/s² accel | `*_speed_mm_s`, `accel_mm_s2` |
 
 **Bring-up order (no batter until step 4):**
-1. Motors move: flash FluidNC with a config.yaml for this gantry (X, plus Y with two motors), connect over Wi-Fi, and run `scripts/export_gcode.py --square 100 --dry`. Measure the square to check steps/mm (GT2 belt on 20-tooth pulleys: 40 mm per motor turn), that both Y motors turn the same way (the gantry stays square) and that no axis is mirrored.
+1. Motors move: flash FluidNC with `firmware/fluidnc/config.yaml` (pins filled in for the board; until the limit switches are wired, set `gcode.home_cmd` to `""` so neither the app nor exported G-code tries to home), connect over Wi-Fi, and run `scripts/export_gcode.py --square 100 --dry`. Measure the square to check steps/mm (GT2 belt on 20-tooth pulleys: 40 mm per motor turn), that both Y motors turn the same way (the gantry stays square) and that no axis is mirrored.
 2. HIL: in the app, pick *Hardware-in-the-loop*, address `pancakebot.local`. The real gantry draws virtual pancakes, which checks the Wi-Fi link, homing, Z lifts and the vision loop.
 3. Camera: mount it on the mast, set `camera.url`, run `scripts/camera_check.py` for resolution, then **Calibrate camera** (needs batter).
 4. Batter: `scripts/sysid.py --port pancakebot.local --save` measures the hose lag. Then make real pancakes, starting from the simulation-learned parameters (copy `data/learned/params_sim.json` → `params_hardware.json`).

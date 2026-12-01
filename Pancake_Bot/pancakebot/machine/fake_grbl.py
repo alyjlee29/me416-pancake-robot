@@ -6,8 +6,12 @@ hardware. Two links:
   * Wi-Fi-like (network=True): a TCP server on localhost, like FluidNC's
     Telnet port on the ESP32 -> connect to "socket://127.0.0.1:<port>"
 It speaks the GRBL protocol (ok/error acks, 15-block planner buffer, '?'
-status reports with MPos/WCO, '!' / ctrl-x) and moves a virtual carriage in
+status reports with MPos/WCO, '!' / '~' / ctrl-x) and moves a virtual carriage in
 real time (optionally sped up).
+
+Like the real ESP32 with firmware/fluidnc/config.yaml, it starts locked until
+$H (must_home), refuses moves outside the workspace with ALARM:2 (soft limits),
+and the robot's Stop / Start buttons (press()) pause and resume the motion.
 """
 from __future__ import annotations
 
@@ -28,12 +32,18 @@ PLANNER_BLOCKS = 15
 
 
 class FakeGrbl:
-    def __init__(self, cfg: MachineConfig, speedup: float = 1.0, network: bool = False):
+    def __init__(self, cfg: MachineConfig, speedup: float = 1.0, network: bool = False,
+                 must_home: bool = True, soft_limits: bool = True):
         if cfg.gcode.dialect != "grbl":
             raise ValueError("FakeGrbl needs cfg.gcode.dialect == 'grbl'")
         self.cfg = cfg
         self.speedup = speedup
         self.network = network
+        self.alarm = must_home          # FluidNC start.must_home: locked until $H (or $X)
+        self.soft_limits = soft_limits
+        self.hold = False               # feed hold: Stop button or '!'
+        self.gen = 0                    # bumped by a reset, to cancel the move in progress
+        self.received: list[str] = []   # every line, for tests
         self.conn = None
         if network:
             self.listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -103,8 +113,24 @@ class FakeGrbl:
         z = self.parser.z if v is self.pos else 0.0
         return f"{v[0]:.3f},{v[1]:.3f},{z:.3f},{v[2]:.5f}"
 
+    def press(self, button: str):
+        """A physical button on the robot, wired to the ESP32's control pins."""
+        if button == "stop":            # control.feed_hold_pin
+            self.hold = not self.alarm
+        elif button == "start":         # control.cycle_start_pin
+            self.hold = False
+        elif button == "estop":         # control.estop_pin
+            self._reset(alarm="ALARM:13")
+        else:
+            raise ValueError(button)
+
     def _status(self):
-        st = "Run" if self.inflight > 0 else "Idle"
+        if self.alarm:
+            st = "Alarm"
+        elif self.hold:
+            st = "Hold:0"
+        else:
+            st = "Run" if self.inflight > 0 else "Idle"
         # "Emu" is not a real GRBL field: it tells HIL this controller runs sped up
         return (f"<{st}|MPos:{self._axes(self.pos)}|FS:{self.feed * 60:.0f},0"
                 f"|WCO:{self._axes(self.wco)}|Emu:{self.speedup:g}>\r\n")
@@ -148,7 +174,9 @@ class FakeGrbl:
                 if c == b"?":
                     self._write(self._status())
                 elif c == b"!":
-                    pass
+                    self.press("stop")
+                elif c == b"~":
+                    self.press("start")
                 elif c == b"\x18":
                     self._reset()
                 elif c in (b"\n", b"\r"):
@@ -166,25 +194,48 @@ class FakeGrbl:
             else:
                 time.sleep(0.002)
 
-    def _reset(self):
+    def _reset(self, alarm: str = "ALARM:3"):
+        """ctrl-x (or the E-stop): drop everything. Mid-move, the position is lost -> alarm."""
+        moving = self.inflight > 0
+        self.gen += 1
         self.pending.clear()
         while not self.blocks.empty():
             self.blocks.get_nowait()
             with self._ilock:
                 self.inflight -= 1
+        self.hold = False
         self._write("\r\nGrbl 1.1h ['$' for help]\r\n")
+        if moving or alarm != "ALARM:3":
+            self.alarm = True
+            self._write(alarm + "\r\n")
+
+    def _inside(self, p) -> bool:
+        W, H = self.cfg.workspace_mm
+        return -1e-6 <= p[0] <= W + 1e-6 and -1e-6 <= p[1] <= H + 1e-6
 
     def _line(self, line: str):
         self.lines_received += 1
+        self.received.append(line)
         u = line.upper()
-        if u.startswith("$X") or u.startswith("$$") or u == "$":
+        if u.startswith("$H"):           # homing clears the lock; the carriage goes to the origin
+            self.alarm = self.hold = False
+            u = "G28"
+        elif u.startswith("$X"):         # unlock without homing
+            self.alarm = False
             self._write("ok\r\n")
             return
-        if u.startswith("$H"):
-            u = "G28"
+        elif u.startswith("$"):
+            self._write("ok\r\n")
+            return
+        if self.alarm:
+            self._write("error:9\r\n")   # G-code locked out during alarm
+            return
         moves = self.parser.parse([u])
         if "G92" in u:                   # work coords now = parser.pos at this machine position
             self.wco = self.plan_mpos - self.parser.pos
+        if self.soft_limits and any(not self._inside(mv.p1 + self.wco) for mv in moves):
+            self._reset(alarm="ALARM:2")  # the controller refuses the move and stops
+            return
         for mv in moves:
             with self._ilock:
                 self.inflight += 1
@@ -207,10 +258,18 @@ class FakeGrbl:
                 self.busy = False
                 continue
             self.busy = True
+            gen = self.gen
             tr = trajectory([mv], self.cfg.accel_mm_s2, dt=0.01)
             t0 = time.time()
             self.feed = mv.feed
             for t, x, y, e in zip(tr["t"], tr["x"], tr["y"], tr["e"]):
+                if self.hold:            # feed hold: stop here, carry on after Start
+                    h0 = time.time()
+                    while self.hold and self.alive and gen == self.gen:
+                        time.sleep(0.005)
+                    t0 += time.time() - h0
+                if gen != self.gen:      # reset: abandon this move
+                    break
                 target = t0 + t / self.speedup
                 d = target - time.time()
                 if d > 0:

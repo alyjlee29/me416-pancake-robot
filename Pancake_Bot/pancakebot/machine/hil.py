@@ -56,10 +56,14 @@ class HILMachine(SerialMachine):
             time.sleep(1.0 / min(self.poll_hz * self.time_scale, 250.0))
 
     def new_pancake(self):
+        super().new_pancake()
         self.batter.reset()
         self.motion_log = []
 
     def run_program(self, lines, progress=None):
+        if self.stopped:
+            return
+        self.ensure_homed()              # before sampling: the homing moves are not part of the drawing
         with self._lock:
             self._samples = []
         self._poll = True
