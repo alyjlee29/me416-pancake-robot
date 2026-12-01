@@ -25,7 +25,7 @@ the same code with a different backend.
 No hardware needed. Use Python 3.13. From the repo root:
 
 ```bash
-# macOS / Linux
+# macOS / Linuxpls
 cd Pancake_Bot
 python3.13 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m pancakebot.hmi            # then open http://127.0.0.1:8000
@@ -42,6 +42,22 @@ The app starts on the **Simulation** backend. Describe or build a design, press 
 *Camera* / *Target vs actual* tabs. The first run calibrates the simulated camera by itself. **Train** runs
 several pancakes in a row and fills in the learning curves. Learned parameters and calibrations are saved
 under `data/` and are not committed, so everyone starts from a fresh machine.
+
+The page has three tabs (`#learning`, `#mechanics`, `#combined` in the URL open one directly):
+
+1. **Iterative learning**: design, make and train, as above.
+2. **Mechanical motion**: the CAD prototype of the X/Y/Z gantry (state of 30 Nov 2026). Sliders move the
+   gantry and the X carriage. You can show or hide part groups, and the open mechanical issues are listed beside the model.
+3. **Combined**: the same CAD gantry driven by the last pancake's G-code, through the simulator's motion planner.
+   Batter appears in the pan where the simulated dispenser actually put it, and the camera flashes at every layer photo.
+   The score and learning curves update as pancakes are made. A strip chart shows pump command against the batter
+   that actually leaves the nozzle, which is the lag the learning corrects. *Fits the frame?* checks the G-code
+   against the prototype's measured travel. Before anything is made, it shows the planned motion of the tab 1 design.
+
+The 3D tabs need no internet: three.js (r160, MIT) is in `pancakebot/hmi/static/vendor/three/`, and the CAD model is
+`pancakebot/hmi/static/models/prototype_nov30.glb`. To show a newer CAD state, replace that file with a new
+export from `xy-gantry/.../export.py`. Keep the part names (`x_carriage`, `y_carriage_left`, ...), because the
+app moves parts by name.
 
 * **LLM:** set `ANTHROPIC_API_KEY` in your shell to use Claude (`claude-opus-5-5`, structured JSON output). Without a key,
   an offline rule-based parser handles common requests, so demos never break. Never commit the key.
@@ -61,9 +77,9 @@ under `data/` and are not committed, so everyone starts from a fresh machine.
 | `pancakebot/learning/` | Class-level basis-function ILC, pointwise (repeat) ILC, registration ILC, training curricula, extruder system ID |
 | `pancakebot/machine/` | `SimMachine`, `SerialMachine` (G-code over **Wi-Fi/TCP** or USB + Wi-Fi/USB camera), `HILMachine`, `FakeGrbl` (FluidNC/GRBL emulator on TCP or a pty) |
 | `pancakebot/runner.py` | One pancake = one learning trial (draw layer → photo → measure → … → learn) |
-| `pancakebot/hmi/` | FastAPI server + single-page app |
+| `pancakebot/hmi/` | FastAPI server + single-page app with 3 tabs. `motion.py` turns a pancake (or a plan) into the 3D replay: nozzle X/Y/Z, pump vs. nozzle flow, and when batter landed on each spot. `static/motion.js` holds the two 3D tabs |
 | `scripts/` | `experiment.py` (report figures), `fake_esp32.py`, `hil_demo.py`, `sysid.py`, `camera_check.py`, `export_gcode.py`, `make_markers.py` (only for the optional marker mode) |
-| `config/machine.json` | **Every hardware fact lives here.** The ME team edits this file, not the code |
+| `config/machine.json` | **Every hardware fact lives here.** The ME team edits this file, not the code. Travel, park and pan come from the CAD prototype (tab 2) |
 | `docs/PROJECT_PLAN.md` | Approach memo for the professor, survey → decisions, dispenser findings, ME interface contract, 4-week plan |
 | `docs/WIRELESS.md` | Options for getting designs to the ESP32 without a cable (and the camera back) |
 
@@ -71,7 +87,7 @@ under `data/` and are not committed, so everyone starts from a fresh machine.
 
 | Backend (HMI → Machine) | Motion | Batter + camera | Use it for |
 |---|---|---|---|
-| Simulation | simulated (from the G-code) | simulated: 12" pan on a hob, hose-fed dispenser, camera on a rear mast | developing, training, comparing dispenser designs, demos |
+| Simulation | simulated (from the G-code) | simulated: the CAD's 10" pan, hose-fed dispenser, camera on a rear mast | developing, training, comparing dispenser designs, demos |
 | Robot over Wi-Fi (ESP32) | real: FluidNC on the ESP32, address `pancakebot.local` | real: Wi-Fi snapshot camera (`camera.url`) | the final product. See `docs/WIRELESS.md` |
 | Robot over USB cable | real | real | fallback if Wi-Fi is a problem |
 | Hardware-in-the-loop | **real controller** (or `scripts/fake_esp32.py`) | simulated from the controller's reported positions | bring-up *before batter is loaded* (Wi-Fi link, homing, Z lifts, timing) |
@@ -105,7 +121,7 @@ Size control (8/18) is a parameter of every class.
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest -q        # 66 tests, ~90 s: design, G-code, sim, vision + calibration, learning, LLM (mocked), Wi-Fi/serial/HIL, HMI + security
+.venv/bin/python -m pytest -q        # 73 tests, ~90 s: design, G-code, sim, vision + calibration, learning, LLM (mocked), Wi-Fi/serial/HIL, HMI + 3D replay + security
 ```
 
 ## Security

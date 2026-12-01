@@ -37,6 +37,7 @@ class HILMachine(SerialMachine):
         self._poll = False
         self._t0 = time.time()
         self.status_cb = self._on_status
+        self.motion_log: list[dict] = []         # as SimMachine (no nozzle height: GRBL reports XY + pump)
 
     def _on_status(self, t, state, wpos, mpos):
         # XY in work coordinates (what the G-code targets); extruder in MACHINE
@@ -56,6 +57,7 @@ class HILMachine(SerialMachine):
 
     def new_pancake(self):
         self.batter.reset()
+        self.motion_log = []
 
     def run_program(self, lines, progress=None):
         with self._lock:
@@ -81,9 +83,10 @@ class HILMachine(SerialMachine):
         tt = np.arange(0, t[-1], 0.01)
         traj = {"t": self.batter.clock + tt,
                 "x": np.interp(tt, t, s[:, 1]), "y": np.interp(tt, t, s[:, 2]), "e": np.interp(tt, t, s[:, 3])}
-        self.batter.run_trajectory(traj, self.cfg.extruder.mm3_per_unit)
+        q = self.batter.run_trajectory(traj, self.cfg.extruder.mm3_per_unit)
         self.batter.settle()
         self.last_traj = traj
+        self.motion_log.append({"traj": traj, "q": q})
 
     def wait(self, seconds):
         self.batter.clock += seconds

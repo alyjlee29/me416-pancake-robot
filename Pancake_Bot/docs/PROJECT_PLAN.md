@@ -48,16 +48,16 @@ learner; it only sees camera images.
 
 | Nozzle concept | Class | Held-out score before -> after | Line-width error before -> after | Shape F1 before -> after |
 |---|---|---|---|---|
-| Syringe on carriage | text | 91.6 -> **91.6** | 16% -> 16% | 1.00 -> 1.00 |
-| Syringe on carriage | shape | 90.6 -> **90.8** | 18% -> 18% | 1.00 -> 1.00 |
-| Syringe on carriage | logo | 90.0 -> **91.8** | 19% -> 15% | 0.99 -> 0.99 |
-| Syringe on carriage | repeat logo | 88.8 -> **90.5** (same design 8x) | | |
-| **Pump + hose (our design)** | text | 86.1 -> **88.5** | 26% -> 22% | 1.00 -> 1.00 |
-| **Pump + hose (our design)** | shape | 87.8 -> **91.3** | 23% -> 17% | 1.00 -> 1.00 |
-| **Pump + hose (our design)** | logo | 86.6 -> **93.7** | 25% -> 12% | 0.99 -> 1.00 |
-| **Pump + hose (our design)** | repeat logo | 85.8 -> **89.1** (same design 8x) | | |
+| Syringe on carriage | text | 91.6 -> **91.3** | 16% -> 17% | 1.00 -> 1.00 |
+| Syringe on carriage | shape | 90.1 -> **91.1** | 19% -> 17% | 1.00 -> 1.00 |
+| Syringe on carriage | logo | 90.2 -> **86.3** | 19% -> 27% | 0.99 -> 0.99 |
+| Syringe on carriage | repeat logo | 88.7 -> **89.8** (same design 8x) | | |
+| **Pump + hose (our design)** | text | 86.3 -> **88.3** | 26% -> 23% | 1.00 -> 1.00 |
+| **Pump + hose (our design)** | shape | 87.3 -> **91.7** | 24% -> 16% | 1.00 -> 1.00 |
+| **Pump + hose (our design)** | logo | 86.7 -> **94.8** | 25% -> 10% | 0.99 -> 1.00 |
+| **Pump + hose (our design)** | repeat logo | 85.2 -> **91.0** (same design 8x) | | |
 
-*Setup (19 Nov): 12" pan, camera calibrated with batter dots, pump suck-back on. Because calibration and suck-back already remove the biggest errors, the untrained machine starts higher, so learning has less left to fix. The syringe starts near the ~92 ceiling set by camera resolution. Our hose design gains the most, especially on logos (86.6 → 93.7). For a report figure that shows learning on its own, run `scripts/experiment.py` with `extruder.pressure_relief = false`.*
+*Setup (re-run 30 Nov on the CAD prototype's geometry): 10" pan, 225 × 290 mm travel, camera calibrated with batter dots, pump suck-back on. Because calibration and suck-back already remove the biggest errors, the untrained machine starts higher, so learning has less left to fix. The syringe starts near the ~92 ceiling set by camera resolution. Our hose design gains the most, especially on logos (86.7 → 94.8). The syringe logo row drops only because one of its two held-out pancakes hit a measurement glitch: one stroke had just 6 measurable mm, which read 2.6× too wide. Run again, the same design scores 95.5 with the same learned model. For a report figure that shows learning on its own, run `scripts/experiment.py` with `extruder.pressure_relief = false`.*
 
 ![learning curves](../results/learning_curves.png)
 
@@ -79,28 +79,31 @@ Recommendations for the nozzle team:
 * The pump must be able to **reverse** for the suck-back.
 * Pump pulsation does not matter. With and without the pulse dampener, scores were identical.
 
-## 4. Interface contract (19 Nov design: CoreXY on 2020 V-slot, telescoping legs, 12" pan on induction hob, ESP32)
+## 4. Interface contract (CAD prototype of 30 Nov: Cartesian gantry with a Y motor on each side, telescoping legs, 10" pan, ESP32)
+
+Travel, park, pan and frame values come from the CAD prototype (the app's *Mechanical motion* tab).
+The dispenser, camera mast, limit switches and electronics aren't in the CAD yet.
 
 Software adapts to whatever is built. These values go in `config/machine.json`.
 
 | Item | What software needs | Default in config |
 |---|---|---|
-| Controller | **ESP32 running FluidNC**: CoreXY built in, Wi-Fi, Telnet port 23. Flash once; Wi-Fi is set by command, no reflash. See `docs/WIRELESS.md` | `gcode.dialect = grbl`, `gcode.host` |
-| Axes | X/Y (CoreXY, in FluidNC's config.yaml), **Z = nozzle lift**, **A = batter pump**. Homing cycles in FluidNC: X, Y (and Z). **Never the pump** | `gcode.extruder_axis = A`, `z.*` |
+| Controller | **ESP32 running FluidNC**: two-motor Y axis built in, Wi-Fi, Telnet port 23. Flash once; Wi-Fi is set by command, no reflash. See `docs/WIRELESS.md` | `gcode.dialect = grbl`, `gcode.host` |
+| Axes | X (motor on the left Y carriage), Y (one motor per side, both on the Y axis in FluidNC's config.yaml), **Z = nozzle lift** (spool on the X carriage), **A = batter pump**. Homing cycles in FluidNC: X, Y (and Z), to the **front-left** stops. **Never the pump** | `gcode.extruder_axis = A`, `z.*` |
 | Pump volume | Run the A axis N units into a measuring cup: mm³ per unit | `extruder.mm3_per_unit` |
 | Pump direction | Must reverse (suck-back), unless there is a nozzle valve | `extruder.pressure_relief` |
-| Nozzle height | Z zero = nozzle touching the pan floor. Dispense at 2 mm, travel at 8 mm | `z.draw_mm`, `z.travel_mm` |
-| Workspace | Nozzle travel in X×Y (measure it) and the nominal pan centre | `workspace_mm`, `pancake_center_mm` |
-| Pan | 12" pan: rim 305 mm; **measure the flat floor** (≈240 mm). Pancakes are limited to floor − 2 × 10 mm | `pan.*` |
-| Park position | A rear corner, so the X beam and carriage are out of the camera's view of the pan | `park_mm` |
-| Camera | **Wi-Fi snapshot camera** (ESP32-CAM / XIAO ESP32-S3 Sense) on a mast ~470 mm above the pan, behind the rear rail, seeing the whole pan at **≥2 px/mm**. **No markers needed** | `camera.url`, `camera.calibration = dots` |
+| Nozzle height | Z zero = nozzle touching the pan floor. Dispense at 2 mm, travel at 8 mm, and 50 mm to and from park so the nozzle clears the 40 mm pan wall. In the CAD the rail tops are 301 mm above the pan floor (legs adjust 244–364 mm above the table), so the Z string must reach that far plus the dispenser | `z.draw_mm`, `z.travel_mm`, `z.clear_mm` |
+| Workspace | The prototype's clear travel, **225 × 290 mm** (X −105…+120, Y −145…+145 mm from the frame middle), counted from the front-left stops. Pan centre (105, 145) = frame middle, where the CAD's pan sits | `workspace_mm`, `pancake_center_mm` |
+| Pan | The CAD's 10" pan: rim 254 mm, wall 40 mm, floor Ø248 mm (the CAD pan has straight walls; **measure the flat floor** of the real pan). Pancakes are limited to floor − 2 × 10 mm and to 200 mm, because there are only 105 mm of X travel left of the pan centre | `pan.*`, `max_diameter_mm` |
+| Park position | The rear-left stops (0, 290), so the X beam and carriage are out of the camera's view of the pan | `park_mm` |
+| Camera | **Wi-Fi snapshot camera** (ESP32-CAM / XIAO ESP32-S3 Sense) on a mast at the rear rail, with an arm reaching over the pan, ~470 mm above the pan floor (~170 mm above the rail tops, ~35 mm over the X carriage, which passes under it), seeing the whole pan at **≥2 px/mm**. **No markers needed** | `camera.url`, `camera.calibration = dots` |
 | Camera calibration | Once after mounting the camera or changing the leg height: **Calibrate camera** in the app. The machine pipes 9 batter dots; wipe them off | n/a |
 | Pan position | Detected by the camera before every pancake. The design is re-centred in the pan, and the app warns if the pancake won't fit | `pan.detect` |
 | Valve (recommended) | Pinch valve on a FluidNC digital output | `gcode.valve_open/close` |
 | Speeds | 20 mm/s drawing, 30 mm/s fills, 100 mm/s travel, 800 mm/s² accel | `*_speed_mm_s`, `accel_mm_s2` |
 
 **Bring-up order (no batter until step 4):**
-1. Motors move: flash FluidNC with a CoreXY config.yaml, connect over Wi-Fi, and run `scripts/export_gcode.py --square 100 --dry`. Measure the square to check steps/mm and that CoreXY isn't mirrored.
+1. Motors move: flash FluidNC with a config.yaml for this gantry (X, plus Y with two motors), connect over Wi-Fi, and run `scripts/export_gcode.py --square 100 --dry`. Measure the square to check steps/mm (GT2 belt on 20-tooth pulleys: 40 mm per motor turn), that both Y motors turn the same way (the gantry stays square) and that no axis is mirrored.
 2. HIL: in the app, pick *Hardware-in-the-loop*, address `pancakebot.local`. The real gantry draws virtual pancakes, which checks the Wi-Fi link, homing, Z lifts and the vision loop.
 3. Camera: mount it on the mast, set `camera.url`, run `scripts/camera_check.py` for resolution, then **Calibrate camera** (needs batter).
 4. Batter: `scripts/sysid.py --port pancakebot.local --save` measures the hose lag. Then make real pancakes, starting from the simulation-learned parameters (copy `data/learned/params_sim.json` → `params_hardware.json`).

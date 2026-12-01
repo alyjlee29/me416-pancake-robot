@@ -9,7 +9,7 @@ back** (the learning loop needs the camera).
 
 **Flash [FluidNC](https://github.com/bdring/FluidNC) on the ESP32 once.** It is open-source
 GRBL-style motion firmware for the ESP32 with:
-- CoreXY kinematics built in
+- Two-motor Y axis built in (the prototype has one Y motor on each side)
 - Wi-Fi built in
 - a Telnet G-code port (23)
 - a web UI

@@ -1,6 +1,7 @@
-"""Synthetic overhead camera for the Nov 2026 design: a 12" pan on an
-induction hob on the counter, seen by a camera on a mast above the gantry's
-rear rail. The pan wall is drawn at its real height (so its rim is shifted by
+"""Synthetic overhead camera for the prototype: the CAD's 10" pan (from the
+config) on a hob, seen by a camera on a mast at the gantry's rear rail, with an
+arm reaching over the pan (the camera and heat source aren't in the CAD yet).
+The pan wall is drawn at its real height (so its rim is shifted by
 perspective, as in a real photo), batter sits on the pan floor, and ArUco
 markers are only drawn when `camera.calibration == "markers"`.
 

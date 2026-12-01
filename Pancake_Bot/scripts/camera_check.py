@@ -54,7 +54,7 @@ def main():
             sys.exit(f"marker calibration failed: {e}")
     else:
         kind = "sim" if a.sim else "hardware"
-        cal = load_calibration(DATA_DIR / "calibration" / f"camera_{kind}.json")
+        cal = load_calibration(DATA_DIR / "calibration" / f"camera_{kind}.json", cfg, same_geometry=a.sim)
         if cal is None:
             print("not calibrated yet - aim the camera so the whole pan is in view, then press "
                   "'Calibrate camera' in the app (it pipes 9 batter dots) and run this again.")

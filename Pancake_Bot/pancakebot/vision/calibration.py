@@ -40,6 +40,20 @@ class CalibrationError(RuntimeError):
     pass
 
 
+def rect_bounds(cfg: MachineConfig, margin_mm: float = 10.0):
+    """Rectified-image frame (origin mm, px/mm, (w, h) px): the nozzle travel plus the whole pan
+    around its nominal centre. On the prototype the pan is wider than the X travel, and pan
+    detection needs to see the full floor edge."""
+    W, H = cfg.workspace_mm
+    c = np.asarray(cfg.pancake_center_mm, float)
+    R = cfg.pan.rim_diameter_mm / 2 + margin_mm
+    lo = np.minimum([-margin_mm, -margin_mm], c - R)
+    hi = np.maximum([W + margin_mm, H + margin_mm], c + R)
+    ppm = cfg.camera.rectified_px_per_mm
+    size = (int((hi[0] - lo[0]) * ppm), int((hi[1] - lo[1]) * ppm))
+    return lo, ppm, size
+
+
 def marker_corners_mm(cfg: MachineConfig) -> dict[int, np.ndarray]:
     """Marker corners in mm, in ArUco order (TL, TR, BR, BL of the printed marker),
     for markers placed upright when viewed from above with +Y = 'up'."""
@@ -75,7 +89,5 @@ def calibrate(img: np.ndarray, cfg: MachineConfig, margin_mm: float = 10.0) -> C
     H, _ = cv2.findHomography(src, dst, 0)
     proj = cv2.perspectiveTransform(src.reshape(-1, 1, 2), H).reshape(-1, 2)
     err = float(np.sqrt(np.mean(np.sum((proj - dst) ** 2, axis=1))))
-    ppm = cfg.camera.rectified_px_per_mm
-    lo = np.array([-margin_mm, -margin_mm])
-    size = (int((cfg.workspace_mm[0] + 2 * margin_mm) * ppm), int((cfg.workspace_mm[1] + 2 * margin_mm) * ppm))
+    lo, ppm, size = rect_bounds(cfg, margin_mm)
     return Calibration(H, err, len(src) // 4, lo, ppm, size)

@@ -23,6 +23,25 @@ let INFO = null, SHAPES = {}, lastDesign = null, imgTab = "live";
 const spec = {text_lines: [], icons: [], image_id: null, logo_filled: true, logo_invert: false,
               freehand: [], pancake_shape: "circle", diameter_mm: 150, explanation: "", title: ""};
 
+// ------------------------------------------------------------ pages (top-level tabs)
+// 1 Iterative learning (this file), 2 Mechanical motion and 3 Combined (motion.js, 3D).
+// The page is kept in the URL hash so a reload or a shared link opens the same tab.
+const PAGES = {learning: "view-learn", mechanics: "view-motion", combined: "view-combined"};
+let page = "learning";
+function showPage(name) {
+  if (!PAGES[name]) name = "learning";
+  page = name;
+  for (const [k, id] of Object.entries(PAGES)) $("#" + id).hidden = k !== name;
+  $$("#pageTabs button").forEach(b => {
+    b.setAttribute("aria-selected", String(b.dataset.page === name));
+    if (b.dataset.page === name) b.scrollIntoView({block: "nearest", inline: "nearest"});   // narrow screens
+  });
+  if (location.hash.slice(1) !== name && (location.hash || name !== "learning")) history.replaceState(null, "", "#" + name);
+  document.dispatchEvent(new CustomEvent("pb:page", {detail: name}));
+}
+$$("#pageTabs button").forEach(b => b.onclick = () => showPage(b.dataset.page));
+window.addEventListener("hashchange", () => showPage(location.hash.slice(1)));
+
 // ------------------------------------------------------------ tabs
 function tabs(navId, onSel) {
   $$(`#${navId} button`).forEach(b => b.onclick = () => {
@@ -143,10 +162,11 @@ function syncInputs() {
 }
 
 // ------------------------------------------------------------ run / machine
-$("#make").onclick = async () => {
-  try { const r = await api("/api/run", {spec, mode: $("#mode").value}); if (r.warnings?.length) console.log(r.warnings); imgTab = "overlay"; }
-  catch (e) { alert(e.message); }
-};
+async function make(mode = $("#mode").value) {
+  try { const r = await api("/api/run", {spec, mode}); if (r.warnings?.length) console.log(r.warnings); imgTab = "overlay"; return true; }
+  catch (e) { alert(e.message); return false; }
+}
+$("#make").onclick = () => make();
 $("#estop").onclick = () => api("/api/stop", {});
 $("#gcode").onclick = async () => {
   const txt = await api("/api/gcode", spec);
@@ -231,15 +251,18 @@ async function poll() {
     if (s.busy || wasBusy) refreshImage();
     if (wasBusy && !s.busy) refreshLearning();
     wasBusy = s.busy;
+    document.dispatchEvent(new CustomEvent("pb:status", {detail: s}));
   } catch (e) { $("#machinePill").textContent = "server offline"; }
   setTimeout(poll, 1000);
 }
 
 // ------------------------------------------------------------ learning dashboard
-async function refreshLearning() {
-  const d = await api("/api/learning");
-  const box = $("#charts"); box.innerHTML = "";
-  for (const [cls, v] of Object.entries(d.classes)) {
+// One small score-per-pancake chart per art class. onlyTrained: skip classes with no trials (tab 3).
+function drawCharts(box, d, onlyTrained = false) {
+  box.innerHTML = "";
+  const classes = Object.entries(d.classes).filter(([, v]) => !onlyTrained || v.trials > 0);
+  if (!classes.length) { box.innerHTML = `<p class="hint">No pancakes made yet.</p>`; return; }
+  for (const [cls, v] of classes) {
     const h = v.history.map(x => x.score);
     const div = document.createElement("div"); div.className = "chart";
     const last = h.length ? h[h.length - 1].toFixed(0) : "–", first = h.length ? h[0].toFixed(0) : "–";
@@ -257,14 +280,32 @@ async function refreshLearning() {
     } else { const t = el("text", {x: 100, y: 50, "text-anchor": "middle", "font-size": 10, fill: css("--muted")}, svg); t.textContent = "no trials yet"; }
     box.appendChild(div);
   }
+}
+
+async function refreshLearning() {
+  const d = await api("/api/learning");
+  drawCharts($("#charts"), d);
+  document.dispatchEvent(new CustomEvent("pb:learning", {detail: d}));
   const rows = Object.entries(d.classes).map(([c, v]) => `<tr><td>${esc(c)}</td>${v.theta.map(t => `<td>${(+t).toFixed(2)}</td>`).join("")}</tr>`).join("");
   $("#thetaTable").innerHTML = `<table><tr><th>flow model θ</th>${d.features.map(f => `<th>${esc(f)}</th>`).join("")}</tr>${rows}</table>
     <p class="hint">Learned XY registration: ${d.offset_mm.map(v => (+v).toFixed(2)).join(", ")} mm · designs with repeat-mode corrections: ${d.repeat_designs}</p>`;
 }
-$("#train").onclick = () => api("/api/train", {cls: $("#trainCls").value, trials: +$("#trainN").value}).catch(e => alert(e.message));
+const train = (cls, trials) => api("/api/train", {cls, trials}).catch(e => alert(e.message));
+$("#train").onclick = () => train($("#trainCls").value, +$("#trainN").value);
 $("#resetLearn").onclick = async () => { if (confirm("Forget everything learned on this machine backend?")) { await api("/api/learning/reset", {}); refreshLearning(); } };
 
+// ------------------------------------------------------------ shared with the 3D tabs (motion.js)
+window.pancake = {
+  api, esc, css, make, train, drawCharts, refreshLearning,
+  get spec() { return spec; },
+  get info() { return INFO; },
+  get page() { return page; },
+  get mode() { return $("#mode").value; },
+  set mode(v) { $("#mode").value = v; },
+};
+
 // ------------------------------------------------------------ boot
+showPage(location.hash.slice(1));
 (async () => {
   INFO = await api("/api/info");
   SHAPES = await api("/api/shapes");

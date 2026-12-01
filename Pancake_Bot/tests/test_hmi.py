@@ -100,3 +100,67 @@ def test_freehand_must_stay_on_the_pancake(client):
     assert nan.status_code == 422 and "finite" in nan.json()["detail"]
     ok = {"freehand": [[[-0.5, 0.0], [0.5, 0.0]]], "pancake_shape": "none"}
     assert client.post("/api/gcode", json=ok).status_code == 200
+
+
+def test_motion_playback(client):
+    """Tab 3 replays the last pancake on the CAD model: motion, dispenser flow and the batter map."""
+    assert client.get("/api/motion/last").status_code == 404
+    assert client.get("/api/status").json()["motion_id"] is None
+    spec = {"text_lines": ["HI"], "diameter_mm": 100}
+    planned = client.post("/api/motion/plan", json=spec).json()
+    assert planned["source"] == "planned" and planned["batter"] is None and planned["frames"]["q"] is None
+    client.post("/api/run", json={"spec": spec, "mode": "off"})
+    wait_idle(client)
+    mid = client.get("/api/status").json()["motion_id"]
+    m = client.get("/api/motion/last").json()
+    assert m["source"] == "run" and m["id"] == mid and m["machine"] == "sim"
+    f = m["frames"]
+    assert len({len(f[k]) for k in ("t", "x", "y", "z", "qc", "q")}) == 1 and len(f["t"]) > 100
+    assert all(b >= a for a, b in zip(f["t"], f["t"][1:]))
+    assert min(f["z"]) == m["cfg"]["z_draw_mm"] and max(f["z"]) == m["cfg"]["z_clear_mm"]
+    assert m["cfg"]["z_travel_mm"] in f["z"]            # between strokes, below the pan-wall clearance
+    assert [L["shade"] for L in m["layers"]] == ["dark", "light"]
+    assert all(len(L["stroke_t"]) == L["strokes"] for L in m["layers"])   # every stroke start found
+    assert m["batter"]["png"] and m["camera_mm"] is not None
+    # the batter map decodes and holds both layers, timed inside the job
+    import base64
+    import cv2
+    import numpy as np
+    img = cv2.imdecode(np.frombuffer(base64.b64decode(m["batter"]["png"]), np.uint8), cv2.IMREAD_COLOR)
+    assert img.shape[1::-1] == tuple(m["batter"]["size_px"])
+    layer = img[..., 0]
+    t = (img[..., 2].astype(int) * 256 + img[..., 1]) * m["batter"]["t_step_s"]
+    assert set(np.unique(layer)) == {0, 1, 2}
+    assert 0 < t[layer > 0].min() and t[layer > 0].max() <= m["duration_s"] + 1
+    # clearing the griddle clears the replay
+    client.post("/api/clear", json={})
+    assert client.get("/api/status").json()["motion_id"] is None
+    assert client.get("/api/motion/last").status_code == 404
+
+
+def test_3d_assets_are_served(client):
+    """The 3D tabs work offline: three.js and the CAD model come from this server, as JS modules."""
+    for path in ("/static/vendor/three/three.module.min.js", "/static/vendor/three/addons/controls/OrbitControls.js",
+                 "/static/vendor/three/addons/loaders/GLTFLoader.js", "/static/vendor/three/addons/utils/BufferGeometryUtils.js",
+                 "/static/motion.js"):
+        r = client.get(path)
+        assert r.status_code == 200 and "javascript" in r.headers["content-type"], path
+    r = client.get("/static/models/prototype_nov30.glb")
+    assert r.status_code == 200 and r.content[:4] == b"glTF"
+
+
+def test_motion_from_the_real_robot_falls_back_to_the_plan(cfg):
+    """The robot logs no trajectory or batter, so tab 3 replays the planned motion of the job it ran."""
+    from pancakebot.design.compose import compose
+    from pancakebot.design.spec import DesignSpec
+    from pancakebot.hmi.motion import run_motion
+    from pancakebot.learning.learner import Learner
+    from pancakebot.planner import plan
+
+    class Robot:
+        kind = "hardware"
+
+    d, _ = compose(DesignSpec(text_lines=["HI"]), cfg)
+    m = run_motion(Robot(), plan(d, cfg, Learner(path=None)), cfg)
+    assert m["source"] == "run_planned" and m["machine"] == "hardware"
+    assert m["batter"] is None and m["frames"]["q"] is None and len(m["frames"]["t"]) > 10

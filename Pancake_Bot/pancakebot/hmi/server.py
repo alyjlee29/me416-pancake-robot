@@ -8,6 +8,7 @@ app is the primary interface; the LLM "Describe it" box is one way in.
 from __future__ import annotations
 
 import ipaddress
+import mimetypes
 import os
 import threading
 import time
@@ -36,6 +37,7 @@ from ..learning import features as F  # noqa: E402
 from ..learning.learner import CLASSES, Learner  # noqa: E402
 from ..learning.training import train  # noqa: E402
 from ..llm.intent import interpret  # noqa: E402
+from .motion import planned_motion, run_motion  # noqa: E402
 from ..machine.sim_machine import SimMachine  # noqa: E402
 from ..planner import plan  # noqa: E402
 from ..runner import Runner  # noqa: E402
@@ -43,6 +45,11 @@ from ..sim.plant import PlantTruth  # noqa: E402
 
 STATIC = Path(__file__).parent / "static"
 PKG = Path(__file__).resolve().parent.parent
+
+# The 3D views load ES modules, which browsers refuse unless they arrive as JavaScript.
+# Windows can map .js to text/plain in the registry, so set the types explicitly.
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("model/gltf-binary", ".glb")
 
 
 def host_allowed(host_header: str, extra: frozenset[str] = frozenset()) -> bool:
@@ -108,6 +115,8 @@ class State:
         self.events: list[dict] = []
         self.images: dict[str, bytes] = {}
         self.last_summary = None
+        self.motion = None              # 3D playback of the last pancake (see hmi/motion.py)
+        self.motion_id = 0
         self.machine = None
         self.learner = None
         self.runner = None
@@ -234,6 +243,13 @@ def create_app(cfg: MachineConfig | None = None, allowed_hosts=()) -> FastAPI:
         if last:
             st.put_image("camera", res.frames[last[-1]])
         st.put_image("served", res.served)
+        try:
+            motion = run_motion(st.machine, res.job, cfg, res.pan)
+        except Exception:                        # the 3D replay is a nice-to-have; never fail the job
+            traceback.print_exc()
+            motion = None
+        st.motion_id += 1
+        st.motion = None if motion is None else motion | {"id": st.motion_id, "score": res.meas.summary()["score"]}
 
     # ------------------------------------------------------------ static
     @app.get("/")
@@ -357,6 +373,8 @@ def create_app(cfg: MachineConfig | None = None, allowed_hosts=()) -> FastAPI:
         st.machine.new_pancake()
         st.images.clear()
         st.last_summary = None
+        st.motion = None
+        st.motion_id += 1
         st.events.clear()
         st.event({"stage": "cleared"})
         return {"ok": True, "physical": st.machine.kind == "hardware"}
@@ -378,7 +396,8 @@ def create_app(cfg: MachineConfig | None = None, allowed_hosts=()) -> FastAPI:
         return {"busy": st.busy, "events": st.events[-30:], "machine": st.machine.status(),
                 "calibrated": st.runner.calib is not None or cfg.camera.calibration == "markers",
                 "server_stale": _code_fingerprint() > boot_fingerprint,
-                "last": st.last_summary, "error": st.error, "images": list(st.images)}
+                "last": st.last_summary, "error": st.error, "images": list(st.images),
+                "motion_id": st.motion_id if st.motion is not None else None}
 
     @app.get("/api/image/{name}")
     def image(name: str):
@@ -393,6 +412,22 @@ def create_app(cfg: MachineConfig | None = None, allowed_hosts=()) -> FastAPI:
         if name not in st.images:
             raise HTTPException(404, "no image yet")
         return Response(st.images[name], media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+    # ------------------------------------------------------------ 3D motion playback
+    @app.get("/api/motion/last")
+    def motion_last():
+        if st.motion is None:
+            raise HTTPException(404, "no pancake made yet")
+        return st.motion
+
+    @app.post("/api/motion/plan")
+    def motion_plan(spec: DesignSpec):
+        design, _ = compose_or_400(spec)
+        job = plan(design, cfg, st.learner)
+        try:
+            return planned_motion(job, cfg) | {"id": None, "score": None}
+        except ValueError as e:                            # e.g. outside the workspace
+            raise HTTPException(400, str(e))
 
     # ------------------------------------------------------------ learning
     @app.get("/api/learning")
