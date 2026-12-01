@@ -2,14 +2,16 @@
 
 "I want a birthday cake for Bob" -> text "HAPPY / BIRTHDAY / BOB" + cake icon.
 
-Uses Claude with a strict JSON schema (structured outputs) so the response can
-only contain things the machine can draw. If no API key / no network, a small
-rule-based parser keeps the demo working offline.
+The offline rule-based parser is the default: customers and teammates use it,
+with no API key and no internet. Claude (strict JSON schema, so the response can
+only contain things the machine can draw) is tried only when an engineer has set
+ANTHROPIC_API_KEY, e.g. for the class demo; any failure falls back offline.
 """
 from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 
 from ..design import shapes
@@ -194,10 +196,16 @@ def interpret_offline(prompt: str, has_image: bool = False, diameter_mm: float |
     return spec.validated()
 
 
+def llm_configured() -> bool:
+    """True only when an engineer has set a key. Without one, the anthropic library is never
+    imported (it adds ~40 MB to the server) and nothing is logged on every request."""
+    return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+
+
 def interpret(prompt: str, has_image: bool = False, diameter_mm: float | None = None,
               allow_llm: bool = True) -> tuple[DesignSpec, str]:
     """Returns (spec, source) where source is 'claude' or 'offline'."""
-    if allow_llm:
+    if allow_llm and llm_configured():
         try:
             return interpret_with_claude(prompt, has_image, diameter_mm), "claude"
         except Exception as e:                       # no key, no network, refusal, bad output...

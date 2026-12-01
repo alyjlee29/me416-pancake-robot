@@ -58,9 +58,11 @@ laptop on the other side of the room either:
 ## What the software does over Wi-Fi
 
 * Each shade layer is streamed as G-code over the TCP link. FluidNC buffers moves, so short Wi-Fi hiccups
-  don't stop motion. A long dropout would pause the head mid-stroke and leave a blob. If that shows up in
-  testing, the next step is uploading each layer as a file to the ESP32's flash and running it there
-  (`$LocalFS/Run=layer.nc`), which removes Wi-Fi from the motion path entirely.
+  don't stop motion. A long dropout would pause the head mid-stroke and leave a blob. The simplest fix is a
+  USB cable between the computer and the ESP32 (planned anyway once a Raspberry Pi sits in the electronics box,
+  see `CUSTOMER_SETUP.md`). The alternative is uploading each layer to an SD card on the controller and running
+  it there (`$SD/Run=...`). That needs a board with an SD slot. Don't use the ESP32's internal flash
+  (`$LocalFS/Run`) for this: FluidNC says it's only for very short files like macros, and long files can crash it.
 * Machine position comes back through GRBL `?` status reports on the same link, so the
   hardware-in-the-loop mode works over Wi-Fi as well.
 * `scripts/fake_esp32.py` pretends to be the ESP32 on the network, so the whole Wi-Fi path can be tested with no hardware.

@@ -11,6 +11,13 @@ so everything below (streaming, acks, '?' status for HIL) is shared.
 Protocol: send one line, wait for "ok" (GRBL/Marlin ack a line once it is in
 the planner buffer, so motion stays continuous). A reader thread separates
 acks from GRBL '<...>' status reports, which HIL uses for live positions.
+
+What the ESP32 owns (FluidNC config: firmware/fluidnc/config.yaml, made by
+scripts/fluidnc_config.py): homing and squaring, soft limits, refusing to move
+until homed, and the Stop / Start / E-stop buttons on the robot. So this class
+never unlocks the controller with $X: it homes before the first move, waits for
+as long as someone has paused the robot with its Stop button, and ends the job
+with a plain-language message when the controller raises an alarm.
 """
 from __future__ import annotations
 
@@ -24,7 +31,29 @@ import numpy as np
 from ..config import MachineConfig
 from .base import Machine
 
-STATUS = re.compile(r"<([A-Za-z]+)[|,](.*)>")
+STATUS = re.compile(r"<([A-Za-z]+)(?::\d+)?[|,](.*)>")     # "<Hold:0|...>" -> state "Hold"
+PAUSED = ("Hold", "Door")       # Stop button (feed hold) or safety door: Start resumes the job
+
+# GRBL / FluidNC alarm codes, in words an operator can act on
+ALARMS = {
+    "1": "a limit switch was hit",
+    "2": "a move was outside the machine's travel, so the controller refused it (soft limit)",
+    "3": "it was reset while moving, so it no longer knows where it is",
+    "6": "homing was interrupted",
+    "8": "homing failed: a limit switch stayed pressed after backing off",
+    "9": "homing failed: a limit switch was not found",
+}
+
+
+def explain(reply: str) -> str:
+    """Controller reply -> message for the UI."""
+    code = reply.split(":", 1)[1].strip() if ":" in reply else ""
+    if reply.startswith("ALARM"):
+        why = ALARMS.get(code, f"alarm {code}" if code else "an alarm (emergency stop?)")
+        return f"the robot stopped: {why}. Check the robot; it homes again before the next move"
+    if reply.startswith("error") and code == "9":
+        return "the robot is locked until it homes"
+    return f"controller replied '{reply}'"
 
 
 class SerialError(RuntimeError):
@@ -52,6 +81,10 @@ class SerialMachine(Machine):
         self.wco = np.zeros(3)
         self.status_cb = None            # called with (t, state, wpos) on every status report
         self.log: list[str] = []
+        self.homed = False               # position known: homed since connecting / the last alarm or stop
+        self.stopped = False             # the HMI's Stop was pressed: end the current program quietly
+        self.last_alarm = ""
+        self.idle_timeout = 600.0        # max wait for a program to finish (a paused robot never times out)
 
     # ------------------------------------------------------------ connection
     def connect(self):
@@ -72,15 +105,20 @@ class SerialMachine(Machine):
         self._alive = True
         self._reader = threading.Thread(target=self._read_loop, daemon=True)
         self._reader.start()
+        self.homed = self.stopped = False
         if self.cfg.gcode.dialect == "grbl":
             self.ser.write(b"\r\n\r\n")
             time.sleep(1.5)
             self._drain_acks()
-            self.send("$X")                # clear alarm lock after reset
+            # No $X here: FluidNC (start: must_home) stays locked until it homes, and the first
+            # program homes it (ensure_homed). Unlocking would let it draw from wherever it stopped.
+            self.realtime(b"?")
+            time.sleep(0.2)
         else:
             time.sleep(2.0)                # Marlin resets on connect
             self._drain_acks()
-        self.state = "Idle"
+        if self.status_seq == 0:
+            self.state = "Idle"
 
     def close(self):
         self._alive = False
@@ -114,6 +152,9 @@ class SerialMachine(Machine):
         if m:
             self._parse_status(m.group(1), m.group(2))
             return
+        if line.startswith("ALARM"):
+            self.last_alarm = line
+            self.homed = False
         if line.startswith("ok") or line.startswith("error") or line.startswith("ALARM"):
             self._acks.put(line)
         elif line.startswith("X:") and "Count" in line:       # Marlin M114 / M154 auto-report
@@ -145,53 +186,108 @@ class SerialMachine(Machine):
             self.status_cb(time.time(), state, self.mpos - self.wco, self.mpos.copy())
 
     # ------------------------------------------------------------ commands
-    def send(self, line: str) -> str:
+    def send(self, line: str, timeout: float | None = None) -> str:
         line = line.split(";")[0].strip()
         if not line:
             return "ok"
         with self._wlock:
             self.ser.write((line + "\n").encode())
         try:
-            ack = self._acks.get(timeout=self.ack_timeout)
+            ack = self._acks.get(timeout=timeout or self.ack_timeout)
         except queue.Empty:
-            raise SerialError(f"no ack for '{line}' within {self.ack_timeout}s")
+            raise SerialError(f"no ack for '{line}' within {timeout or self.ack_timeout}s")
         if not ack.startswith("ok"):
-            raise SerialError(f"controller replied '{ack}' to '{line}'")
+            if ack.startswith("ALARM"):
+                time.sleep(0.2)               # GRBL may still ack the refused line: don't let that
+                self._drain_acks()            # stale "ok" answer the next command
+            raise SerialError(f"{explain(ack)} (at '{line}')")
         return ack
 
     def realtime(self, ch: bytes):
         with self._wlock:
             self.ser.write(ch)
 
-    def wait_idle(self, timeout=600.0):
-        t0 = time.time()
-        if self.cfg.gcode.dialect == "grbl":
-            # only trust a report that was requested after this call started
-            # (a stale "Idle" would let the camera fire while still moving)
-            seq0 = self.status_seq
-            while time.time() - t0 < timeout:
-                self.realtime(b"?")
-                time.sleep(0.05)
-                if self.status_seq > seq0 + 1 and self.state == "Idle":
+    @property
+    def paused(self) -> bool:
+        return self.state in PAUSED
+
+    def wait_idle(self, timeout: float | None = None):
+        """Block until the controller is Idle. While someone has paused the robot with its Stop
+        button (feed hold) or an open safety door, wait as long as it takes: Start resumes.
+        An alarm (emergency stop, limit switch, soft limit) ends the job with an error."""
+        timeout = self.idle_timeout if timeout is None else timeout
+        if self.cfg.gcode.dialect != "grbl":
+            self.send("M400")
+            return
+        # only trust a report that was requested after this call started
+        # (a stale "Idle" would let the camera fire while still moving)
+        seq0 = self.status_seq
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            self.realtime(b"?")
+            time.sleep(0.05)
+            if self.status_seq <= seq0 + 1:
+                continue
+            if self.state == "Idle":
+                return
+            if self.state == "Alarm":
+                self.homed = False
+                if self.stopped:                       # our own Stop reset it mid-move: expected
                     return
-            raise SerialError("timed out waiting for Idle")
-        self.send("M400")
+                self._drain_acks()
+                raise SerialError(explain(self.last_alarm or "ALARM"))
+            if self.paused:
+                deadline = time.time() + timeout       # a person paused it: no time limit
+        raise SerialError("timed out waiting for the robot to finish moving")
 
     def home(self):
-        self.send(self.cfg.gcode.home_cmd)
+        """Home the axes (FluidNC: Z up, then X/Y to the front-left stops, squaring Y). This sets
+        the G-code origin and turns on the controller's soft limits."""
+        self._drain_acks()
+        self.send(self.cfg.gcode.home_cmd, timeout=max(self.ack_timeout, 180.0))
         self.wait_idle()
+        self.homed = True
+
+    def ensure_homed(self):
+        """Home once before the first move after connecting, an alarm or a stop. With
+        gcode.home_cmd = "" (no limit switches fitted yet) the controller is only unlocked and
+        the gantry's current position is taken as the origin."""
+        if self.homed:
+            return
+        if self.cfg.gcode.home_cmd:
+            self.home()
+            return
+        if self.cfg.gcode.dialect == "grbl":
+            self._drain_acks()
+            self.send("$X")
+        self.homed = True
+
+    def new_pancake(self):
+        self.stopped = False
 
     def run_program(self, lines, progress=None):
+        if self.stopped:
+            return
+        self.ensure_homed()
         n = len(lines)
-        for i, line in enumerate(lines):
-            self.send(line)
-            if progress and i % 25 == 0:
-                progress({"line": i, "of": n})
-        self.wait_idle()
+        try:
+            for i, line in enumerate(lines):
+                if self.stopped:
+                    return
+                self.send(line)
+                if progress and i % 25 == 0:
+                    progress({"line": i, "of": n})
+            self.wait_idle()
+        except SerialError:
+            if self.stopped:                  # lines refused after our own Stop: expected
+                return
+            raise
 
     def stop(self):
         if not self.ser:
             return
+        self.stopped = True
+        self.homed = False                    # a reset mid-move loses the position: home again next time
         if self.cfg.gcode.dialect == "grbl":
             self.realtime(b"!")
             time.sleep(0.1)
@@ -226,7 +322,7 @@ class SerialMachine(Machine):
 
     def status(self):
         return {"kind": self.kind, "port": self.port, "link": "wifi" if getattr(self, "is_network", False) else "usb",
-                "state": self.state,
+                "state": self.state, "homed": self.homed, "paused": self.paused,
                 "pos": np.round(self.mpos - self.wco, 2).tolist()}
 
 

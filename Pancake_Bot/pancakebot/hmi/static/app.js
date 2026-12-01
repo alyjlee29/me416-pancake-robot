@@ -223,7 +223,7 @@ async function poll() {
     // keep the machine dropdown in step with what is actually connected
     const kind = m.kind === "hardware" ? (m.link === "wifi" ? "wifi" : "usb") : m.kind;
     if (kind !== shownKind) { shownKind = kind; $("#mkind").value = kind; if (m.port) $("#port").value = m.port; }
-    $("#machinePill").textContent = `${{sim: "simulation", hil: "HIL", hardware: m.link === "wifi" ? "robot (Wi-Fi)" : "robot (USB)"}[m.kind] || m.kind}${m.plant ? " · " + m.plant.replace("_", " ") : ""}${m.state ? " · " + m.state : ""}${s.busy ? " · working" : ""}`;
+    $("#machinePill").textContent = `${{sim: "simulation", hil: "HIL", hardware: m.link === "wifi" ? "robot (Wi-Fi)" : "robot (USB)"}[m.kind] || m.kind}${m.plant ? " · " + m.plant.replace("_", " ") : ""}${m.state ? " · " + m.state : ""}${s.busy ? " · working" : ""}${m.paused ? " · paused at the robot: press Start on it to continue" : ""}`;
     $("#machinePill").classList.toggle("busy", s.busy);
     $("#make").disabled = $("#train").disabled = $("#clearGriddle").disabled = s.busy;
     $("#staleBanner").classList.toggle("hidden", !s.server_stale);

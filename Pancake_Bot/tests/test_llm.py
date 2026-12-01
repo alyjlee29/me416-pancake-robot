@@ -16,7 +16,21 @@ def test_offline_misc():
     assert intent.interpret_offline("Congratulations on graduating, Priya!").text_lines == ["CONGRATS", "PRIYA"]
 
 
+def test_no_key_means_offline_without_touching_claude(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
+
+    def boom():
+        raise AssertionError("the Claude client must not be created without a key")
+
+    monkeypatch.setattr(intent, "_client", boom)
+    spec, src = intent.interpret("I want a birthday cake for Bob")
+    assert src == "offline" and spec.text_lines == ["HAPPY", "BIRTHDAY", "BOB"]
+    assert not intent.llm_configured()
+
+
 def test_claude_path_parses_structured_output(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
     payload = {"category": "mixed", "title": "Bob's birthday", "text_lines": ["HAPPY", "BIRTHDAY,", "BOB"],
                "icons": [{"name": "cake", "position": "top", "size": "small", "filled": True}],
                "use_uploaded_image": False, "pancake_shape": "circle", "diameter_mm": 150,
@@ -37,6 +51,8 @@ def test_claude_path_parses_structured_output(monkeypatch):
 
 
 def test_falls_back_offline_on_refusal(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+
     class FakeMessages:
         def create(self, **kw):
             return SimpleNamespace(stop_reason="refusal", content=[])
