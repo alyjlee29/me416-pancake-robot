@@ -40,7 +40,7 @@ def grid_mm(center) -> dict:
 
 def dot_program(cfg: MachineConfig, center=None, small_mm3=40.0, big_mm3=130.0) -> list[str]:
     """G-code that pipes 9 dots: the nozzle stands still over each point, pushes
-    a fixed volume, waits for the hose pressure to bleed off (so every blob is
+    a fixed volume, waits for the pressure in the pump tubing to bleed off (so every blob is
     round and centred on its point), retracts, then moves on."""
     from ..gcode import GcodeWriter
     c = np.asarray(center if center is not None else cfg.pancake_center_mm, float)

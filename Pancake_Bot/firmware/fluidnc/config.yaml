@@ -24,7 +24,7 @@ axes:
     max_travel_mm: 225.000
     soft_limits: true        # refuses moves outside 0..max_travel after homing
     homing:
-      cycle: 2
+      cycle: 1
       positive_direction: false
       mpos_mm: 0.000
       seek_mm_per_min: 2000.000
@@ -47,7 +47,7 @@ axes:
     max_travel_mm: 290.000
     soft_limits: true
     homing:
-      cycle: 2
+      cycle: 1
       positive_direction: false
       mpos_mm: 0.000
       seek_mm_per_min: 2000.000
@@ -70,29 +70,9 @@ axes:
         direction_pin: NO_PIN
         disable_pin: NO_PIN
 
-  # Z: nozzle lift (spool on the X carriage). Z0 = nozzle touching the pan floor. Homes UP first,
-  # so the nozzle is out of the pan before X/Y move; soft limits then keep it above the pan floor.
-  z:
-    steps_per_mm: 100.000     # MEASURE: depends on the spool diameter
-    max_rate_mm_per_min: 600.000
-    acceleration_mm_per_sec2: 200.000
-    max_travel_mm: 60.000
-    soft_limits: true
-    homing:
-      cycle: 1
-      positive_direction: true
-      mpos_mm: 60.000          # MEASURE: nozzle height above the pan floor at the Z switch
-      seek_mm_per_min: 600.000
-      feed_mm_per_min: 100.000
-      settle_ms: 250
-    motor0:
-      limit_pos_pin: NO_PIN      # PINS: limit switch, e.g. gpio.NN:low:pu
-      hard_limits: false
-      pulloff_mm: 1.500
-      stepstick:
-        step_pin: NO_PIN        # PINS: driver team
-        direction_pin: NO_PIN
-        disable_pin: NO_PIN
+  # No Z axis: Rev G5 fixes the nozzle to the X carriage, and the customer sets the robot's
+  # height by hand so the tip hovers ~60 mm above the pan floor (z.draw_mm), over the
+  # pan wall. FluidNC still reports a Z position (motorless), so A keeps its place.
 
   # A: batter pump. 1 unit = 1000 mm3 of batter (extruder.mm3_per_unit). Never homed.
   a:
@@ -117,8 +97,8 @@ control:
   estop_pin: NO_PIN           # PINS: emergency stop. Also wire it to cut the motor power supply
 
 user_outputs:
-  digital0_pin: NO_PIN        # PINS: nozzle pinch valve. M62 P0 opens, M63 P0 closes; set
-                              # gcode.valve_open / valve_close in machine.json to use it
+  digital0_pin: NO_PIN        # PINS: optional nozzle pinch valve (Rev G5 has none). M62 P0 opens,
+                              # M63 P0 closes; set gcode.valve_open / valve_close in machine.json to use it
 
 start:
   must_home: true             # won't move after power-up until it has homed ($H)

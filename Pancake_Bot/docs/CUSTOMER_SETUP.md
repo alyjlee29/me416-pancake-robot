@@ -157,5 +157,6 @@ speed compared with this laptop, from published single-core benchmarks: Pi 5 abo
   (ME team).
 * **Use without Wi-Fi.** An option in step 4 to stay on the robot's own hotspot, for places with no Wi-Fi.
   The phone has no internet while connected.
-* **Batter and pan steps** (loading, filling the line, heating) depend on the dispenser and pan design.
+* **Batter, height and pan steps** (filling the bottle, priming the pump, setting the robot's height so the nozzle
+  hovers ~6 cm above the pan, heating) are still to be written for the Rev G5 carriage.
 * **Updates.** How new software reaches robots that customers already own.

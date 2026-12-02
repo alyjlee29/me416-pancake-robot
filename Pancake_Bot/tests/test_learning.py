@@ -12,8 +12,8 @@ from pancakebot.sim.plant import PlantTruth
 
 def test_class_ilc_improves_on_new_designs(cfg):
     """Different words every trial: learning must generalise, not memorise."""
-    cfg.extruder.pressure_relief = False                    # leave the hose's lag for the ILC to learn
-    r = Runner(SimMachine(cfg, PlantTruth.preset("pump_hose")), cfg, Learner(path=None))
+    cfg.extruder.pressure_relief = False                    # leave the pump's lag for the ILC to learn
+    r = Runner(SimMachine(cfg, PlantTruth.preset("rev_g5")), cfg, Learner(path=None))
     words = [["HAPPY", "BIRTHDAY"], ["GOOD", "MORNING"], ["HELLO", "WORLD"], ["THANK", "YOU"], ["LOVE", "YOU"]]
     scores = [r.run(compose(DesignSpec(text_lines=w), cfg)[0], "class").meas.score for w in words]
     assert np.mean(scores[-2:]) > scores[0] + 3
@@ -42,12 +42,14 @@ def test_lag_response_is_lag():
     assert y[0] < 0.05 and abs(y[-1] - 1) < 0.01 and abs(y[40] - (1 - np.exp(-1))) < 0.03
 
 
-def test_sysid_ranks_designs(cfg):
+def test_sysid_tells_a_laggy_dispenser_apart(cfg):
+    """The step test sees the lag: Rev G5's short outlet against the same pump behind a long, compliant line."""
     taus = {}
-    for preset in ("method2_syringe", "method1_pump_hose"):
-        res = Runner(SimMachine(cfg, PlantTruth.preset(preset)), cfg, Learner(path=None)).run(step_test_design(cfg), "off")
-        taus[preset] = identify(res.meas, cfg)["tau_s"]
-    assert taus["method1_pump_hose"] > 1.5 * taus["method2_syringe"]
+    for name, lag in (("rev_g5", None), ("long_line", 0.9)):
+        tr = PlantTruth.preset("rev_g5", **({} if lag is None else {"tau_s": lag}))
+        res = Runner(SimMachine(cfg, tr), cfg, Learner(path=None)).run(step_test_design(cfg), "off")
+        taus[name] = identify(res.meas, cfg)["tau_s"]
+    assert taus["long_line"] > 1.5 * taus["rev_g5"]
 
 
 def test_repeat_key_ignores_where_the_pan_is(cfg):

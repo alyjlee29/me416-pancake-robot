@@ -103,8 +103,9 @@
     <h2><span class="step">3</span>Machine</h2>
     <div class="row">
       <select id="mkind"><option value="sim">Simulation</option><option value="wifi">Robot over Wi-Fi (ESP32)</option><option value="usb">Robot over USB cable</option><option value="hil">Hardware-in-the-loop (real motion, simulated batter)</option></select>
-      <select id="plant" title="simulated dispenser"><option value="pump_hose">Sim: pump + hose (our design)</option><option value="syringe">Sim: syringe on carriage</option></select>
     </div>
+    <p class="hint" id="plantNote">Simulated dispenser: the Rev G5 carriage. A peristaltic pump on the carriage, fed from the
+      bottle on its deck, pushes batter to a nozzle fixed above the pan (no Z axis: you set the robot's height by hand).</p>
     <div class="row"><input id="port" placeholder="fluidnc.local, 192.168.0.1, or /dev/tty.usbserial-0001"><button id="connect" class="ghost">Connect</button></div>
     <div class="row"><button id="calibrate" class="ghost" title="The machine pipes 9 batter dots into the pan so the camera can map pixels to millimetres. Do it once after mounting the camera or changing the leg height.">Calibrate camera</button><span id="calNote" class="hint"></span></div>
     <nav class="tabs small" id="imgTabs">
@@ -188,7 +189,8 @@
           <li><strong>Y motor holder not updated for flush rails</strong>The holder still hangs from the post top, so the motor face is now 5 mm below the rail tops. The belt height is set by the carriages, so the drive pulley must sit about 14 mm above the motor face. The 24 mm shaft still reaches about 10 mm into the pulley, enough for the set screw. No clash found.</li>
           <li><strong>Lowest leg setting is tight</strong>At the lowest setting the tube top is only about 1 mm under the gussets. Trim 5 mm off the tube tops or skip the lowest hole pair.</li>
           <li><strong>7 mm height gauge no longer needed</strong>Rails now line up flush with the post tops, so a straight edge across the top sets the height.</li>
-          <li><strong>Not modelled yet</strong>Z string and dispenser, limit switches, electronics and wiring. The Z motor is drawn as a 39 mm NEMA 17 because its model isn't fixed.</li>
+          <li><strong>Replaced by Rev G5</strong>The batter X carriage (X_carriage_RevG5_review.pdf) replaces this X carriage and the Z spool: pump and bottle on the carriage, nozzle fixed 139 mm under the beam, no Z. Tab 3 draws it.</li>
+          <li><strong>Not modelled yet</strong>Limit switches, electronics and wiring. The Z motor is drawn as a 39 mm NEMA 17 because its model isn't fixed.</li>
           <li class="ok"><strong>Collision check passed</strong>No part clashes in this position. Travel numbers come from sliding the moving parts in 5 mm steps until they touch something.</li>
         </ul>
       </section>
@@ -220,8 +222,9 @@
   <div class="mhead">
     <div>
       <h1>Design → motion → camera → learning</h1>
-      <p class="sub">The prototype gantry driven by the same G-code the simulator runs. Batter appears where the simulated
-        dispenser put it, the camera photographs each layer, and the learner scores the pancake and corrects the next one.</p>
+      <p class="sub">The prototype gantry, carrying the Rev G5 batter carriage, driven by the same G-code the simulator runs.
+        Batter appears where the simulated pump put it, the camera photographs each layer, and the learner scores the
+        pancake and corrects the next one.</p>
     </div>
     <span class="stamp" id="c-stamp">nothing loaded</span>
   </div>
@@ -261,8 +264,9 @@
           <span class="legend"><i class="dash"></i>pump command <i style="background:var(--accent)"></i>batter out of the nozzle</span>
         </div>
         <canvas id="c-flow" aria-label="Pump command and batter flow around the playhead"></canvas>
-        <p class="hint">The hose stores pressure, so batter lags the pump at stroke starts and keeps oozing after it stops.
-          The learned flow model shapes the pump command so the bead comes out even. Negative = suck-back.</p>
+        <p class="hint">Batter lands a moment after the pump pushes: the pump tubing stores a little pressure, and the batter
+          falls from the fixed nozzle to the pan. It keeps coming briefly after the pump stops, and the two rollers make it
+          pulse. The learned flow model shapes the pump command so the bead comes out even. Negative = suck-back.</p>
       </section>
 
       <div class="pair">

@@ -1,11 +1,16 @@
 """Physical plant model: batter dispenser dynamics + deposition, spreading
 and browning in the pan.
 
-Dispenser model: the pump displaces batter into a compliant store (hose wall
-stretch, trapped air) - stored volume V acts like pressure; batter leaves the
-nozzle at Q = V / tau, and only while the (optional) shut-off valve is open.
-With a long hose tau is large: flow lags at stroke starts and keeps oozing
-after the pump stops unless the pump sucks back or a valve closes.
+Dispenser model (Rev G5 X carriage, X_carriage_RevG5_review.pdf): a peristaltic
+pump on the carriage, fed by gravity from a bottle on the deck, pushes batter
+through a short outlet to a Luer nozzle fixed ~60 mm above the pan floor.
+The pump displaces batter into a compliant store (pump tubing stretch, trapped
+air) - stored volume V acts like pressure; batter leaves the nozzle at
+Q = V / tau, and only while the (optional) shut-off valve is open (Rev G5 has
+none). It then falls to the pan, which adds to the dead time. The rollers make
+the flow pulse once per roller pass, so the ripple follows the rotor (pumped
+volume), not the clock. Flow lags at stroke starts and keeps coming briefly
+after the pump stops unless the pump sucks back.
 
 The PlantTruth parameters are *hidden* from the learner (it only sees camera
 images), which is what makes the simulation a fair test of the ILC.
@@ -20,15 +25,15 @@ import numpy as np
 
 @dataclass
 class PlantTruth:
-    name: str = "pump_hose"
-    tau_s: float = 0.35            # compliance time constant (air bubbles, syringe/hose stretch)
-    dead_s: float = 0.05           # transport delay
-    gain: float = 0.97             # real displaced volume / commanded
+    name: str = "rev_g5"
+    tau_s: float = 0.3             # compliance time constant (pump tubing stretch, trapped air)
+    dead_s: float = 0.13           # transport delay, including the fall from the nozzle to the pan
+    gain: float = 0.9              # real displaced volume / commanded (peristaltic slip)
     settle_height_mm: float = 1.6  # how tall a bead stays (viscosity); nominal assumption is 1.5
     offset_mm: tuple = (1.2, -0.8) # camera/machine registration error
     scale: float = 1.003           # steps/mm calibration error
-    pulsation: float = 0.0         # peristaltic roller ripple (fraction)
-    pulse_hz: float = 4.0
+    pulsation: float = 0.0         # roller ripple: flow swings by +- this fraction once per roller pass
+    pulse_mm3: float = 500.0       # batter pushed per roller pass
     flow_noise: float = 0.02       # random slow drift of flow
     valve_delay_s: float = 0.08    # shut-off valve actuation lag (servo pinch valve ~50-150 ms)
     seed: int = 0
@@ -36,13 +41,17 @@ class PlantTruth:
     @classmethod
     def preset(cls, name: str, **kw) -> "PlantTruth":
         presets = {
-            "method1_pump_hose": dict(tau_s=0.9, dead_s=0.15, gain=0.85, pulsation=0.12, settle_height_mm=1.6),
-            "method2_syringe": dict(tau_s=0.35, dead_s=0.05, gain=0.97, pulsation=0.0, settle_height_mm=1.6),
+            # Rev G5 X carriage. ESTIMATES until the pump is measured (scripts/sysid.py, and mL per
+            # revolution into a cup): short outlet, so a short lag; 0.11 s to fall 60 mm plus ~0.02 s
+            # in the pump; two rollers (sheet 1) at an assumed ~1 mL/rev, so one pulse per 0.5 mL.
+            "rev_g5": dict(tau_s=0.3, dead_s=0.13, gain=0.9, pulsation=0.2, pulse_mm3=500.0,
+                           settle_height_mm=1.6),
             "ideal": dict(tau_s=0.02, dead_s=0.0, gain=1.0, pulsation=0.0, settle_height_mm=1.5,
                           offset_mm=(0.0, 0.0), scale=1.0, flow_noise=0.0),
         }
-        aliases = {"pump_hose": "method1_pump_hose", "syringe": "method2_syringe"}
-        p = dict(presets[aliases.get(name, name)])
+        if name not in presets:                 # e.g. the retired method1_pump_hose / method2_syringe
+            raise ValueError(f"unknown plant preset {name!r}: use {' or '.join(presets)}")
+        p = dict(presets[name])
         p.update(kw)
         return cls(name=name, **p)
 
@@ -63,7 +72,10 @@ def extruder_flow(t: np.ndarray, e: np.ndarray, truth: PlantTruth, mm3_per_unit:
     if truth.dead_s > 0:
         qin = np.interp(t - truth.dead_s, t, qin, left=0.0)
     if truth.pulsation > 0:
-        qin = np.where(qin > 0, qin * (1 + truth.pulsation * np.sin(2 * np.pi * truth.pulse_hz * t)), qin)
+        # the ripple follows the rotor: one pulse per roller pass, i.e. per pulse_mm3 pumped
+        rotor = state.get("rotor_mm3", 0.0) + np.cumsum(qin * dt)
+        state["rotor_mm3"] = float(rotor[-1])
+        qin = np.where(qin > 0, qin * (1 + truth.pulsation * np.sin(2 * np.pi * rotor / truth.pulse_mm3)), qin)
     if truth.flow_noise > 0:
         drift = np.cumsum(rng.normal(0, 1, n)) * np.sqrt(np.mean(dt) + 1e-12)
         drift = cv2.GaussianBlur(drift.reshape(1, -1), (0, 0), 50).ravel()

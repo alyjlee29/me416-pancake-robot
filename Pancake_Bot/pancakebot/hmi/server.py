@@ -99,7 +99,7 @@ class TrainReq(BaseModel):
 class MachineReq(BaseModel):
     kind: str = "sim"
     address: str = Field("", max_length=200)
-    plant: str = "pump_hose"
+    plant: str = Field("rev_g5", max_length=40)     # simulated dispenser (sim/plant.py presets)
 
 
 class ResetReq(BaseModel):
@@ -121,9 +121,9 @@ class State:
         self.learner = None
         self.runner = None
         self.error = None
-        self.set_machine("sim", plant="pump_hose")
+        self.set_machine("sim")
 
-    def set_machine(self, kind: str, address: str = "", plant: str = "pump_hose"):
+    def set_machine(self, kind: str, address: str = "", plant: str = "rev_g5"):
         """kind: sim | wifi (ESP32/FluidNC over Wi-Fi) | usb (cable) | hil (real controller, simulated batter)."""
         cfg = self.cfg
         default_addr = {"wifi": cfg.gcode.host, "usb": cfg.gcode.port, "hil": cfg.gcode.host}.get(kind, "")

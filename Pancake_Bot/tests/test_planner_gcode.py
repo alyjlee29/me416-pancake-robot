@@ -45,7 +45,28 @@ def test_grbl_dialect(grbl_cfg):
     assert " A" in txt and " E" not in txt and "G4 P" in txt and "$H" in txt and "M82" not in txt
 
 
+def test_fixed_nozzle_writes_no_z(cfg):
+    """Rev G5 has no Z axis: no Z words, and the fixed nozzle passes over the pan wall to park."""
+    d, _ = compose(DesignSpec(text_lines=["HI"], pancake_shape="none"), cfg)
+    job = plan(d, cfg, Learner(path=None))
+    lines = full_program(job, cfg)
+    assert not cfg.z.enabled and not any(" Z" in ln or ln.startswith("G1 Z") for ln in lines)
+    tr = trajectory(GcodeParser(cfg).parse(layer_program(job, 0, cfg)), cfg.accel_mm_s2)
+    assert np.allclose(tr["z"], cfg.z.draw_mm) and cfg.z.draw_mm > cfg.pan.wall_height_mm
+
+
+def test_fixed_nozzle_too_low_for_the_pan_wall_is_refused(cfg):
+    import pytest
+    from pancakebot.gcode import WorkspaceError
+    cfg.z.draw_mm = 30.0                                   # under a 40 mm wall: parking outside the pan would hit it
+    d, _ = compose(DesignSpec(text_lines=["HI"]), cfg)
+    with pytest.raises(WorkspaceError, match="pan wall"):
+        layer_program(plan(d, cfg, Learner(path=None)), 0, cfg)
+
+
 def test_nozzle_lifts_for_travel(cfg):
+    """With a Z unit (not on Rev G5) the nozzle drops to pipe and lifts for every travel move."""
+    cfg.z.enabled, cfg.z.draw_mm = True, 2.0
     d, _ = compose(DesignSpec(text_lines=["HI"], pancake_shape="none"), cfg)
     lines = layer_program(plan(d, cfg, Learner(path=None)), 0, cfg)
     z, g0 = None, []
@@ -67,6 +88,7 @@ def test_default_config_is_the_prototype(cfg):
     assert MachineConfig.load().to_dict() == cfg.to_dict()
     assert cfg.workspace_mm == (225.0, 290.0) and cfg.pancake_center_mm == (105.0, 145.0)
     assert cfg.park_mm == (0.0, 290.0) and cfg.pan.rim_diameter_mm == 254.0
+    assert not cfg.z.enabled and cfg.z.draw_mm == 60.0      # Rev G5: no Z, nozzle ~5-7 cm over the pan
     # the biggest pancake fits the travel with the pan where the CAD has it
     d, _ = compose(DesignSpec(text_lines=["HI"], diameter_mm=cfg.max_diameter_mm), cfg)
     job = plan(d, cfg, Learner(path=None))
@@ -76,6 +98,7 @@ def test_default_config_is_the_prototype(cfg):
 
 def test_dispenser_on_z_is_rejected(cfg):
     import pytest
+    cfg.z.enabled = True                                    # Z is the nozzle lift when there is one
     cfg.gcode.extruder_axis = "Z"
     d, _ = compose(DesignSpec(text_lines=["HI"]), cfg)
     with pytest.raises(ValueError):
@@ -108,7 +131,8 @@ def test_title_cannot_inject_gcode(cfg):
 
 
 def test_trajectory_reports_nozzle_height(cfg):
-    """The 3D view animates the Z lift: down to draw height to pipe, up for every travel."""
+    """With a Z unit the 3D view animates the lift: down to draw height to pipe, up for every travel."""
+    cfg.z.enabled, cfg.z.draw_mm = True, 2.0
     moves = GcodeParser(cfg).parse(["G1 Z8 F600", "G0 X10 Y0", "G1 Z2 F600", "G1 X40 Y0 A1 F1200", "G1 Z8 F600"])
     tr = trajectory(moves, cfg.accel_mm_s2, dt=0.01)
     assert len(tr["z"]) == len(tr["t"])

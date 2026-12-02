@@ -32,17 +32,17 @@
   "extruder": {
     "kind": "pump",
     "mm3_per_unit": 1000.0,
-    "capacity_mm3": 500000.0,
+    "capacity_mm3": 350000.0,
     "prime_mm3": 6.0,
     "retract_mm3": 25.0,
     "retract_speed_mm3_s": 300.0,
     "pressure_relief": true,
-    "tau_s": 0.8,
-    "dead_s": 0.15
+    "tau_s": 0.3,
+    "dead_s": 0.13
   },
   "z": {
-    "enabled": true,
-    "draw_mm": 2.0,
+    "enabled": false,
+    "draw_mm": 60.0,
     "travel_mm": 8.0,
     "clear_mm": 50.0,
     "speed_mm_s": 10.0

@@ -1,11 +1,12 @@
 """Learning experiment for the report: does the machine get better at each art
-class, does it generalise to designs it never trained on, and how do the two
-nozzle concepts compare?
+class, and does it generalise to designs it never trained on? Runs on the
+simulated Rev G5 batter carriage (peristaltic pump on the carriage, nozzle fixed
+~60 mm above the pan; see sim/plant.py).
 
   python scripts/experiment.py            # ~5 min, writes results/
   python scripts/experiment.py --quick    # ~1 min smoke run
 
-Protocol per (nozzle concept, art class):
+Protocol per (dispenser, art class):
   1. baseline: untrained machine draws 3 HELD-OUT designs (learning off)
   2. train: N pancakes of *other* designs in the class (class-level ILC)
   3. test: trained machine draws the same held-out designs (learning off)
@@ -40,7 +41,7 @@ HELD_OUT = {
               DesignSpec(icons=[IconSpec(name="heart", position="border")], text_lines=["XO"])],
     "logo": None,   # filled in after sample logos exist (last 2 logos held out)
 }
-PLANTS = {"Method 2 (syringe on carriage)": "method2_syringe", "Method 1 (pump + hose)": "method1_pump_hose"}
+PLANTS = {"Rev G5 (pump on the carriage)": "rev_g5"}
 
 
 def run_many(runner, cfg, specs, mode):
@@ -107,7 +108,7 @@ def plot(results, n):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     fig, axes = plt.subplots(1, 4, figsize=(16, 3.8), sharey=True)
-    colors = {"Method 2 (syringe on carriage)": "#c8691c", "Method 1 (pump + hose)": "#4a6fa5"}
+    colors = {"Rev G5 (pump on the carriage)": "#4a6fa5"}
     for ax, cls in zip(axes, ("text", "shape", "logo", "repeat_logo")):
         for pname, res in results.items():
             ys = res[cls] if cls == "repeat_logo" else res[cls]["train_scores"]
@@ -128,7 +129,7 @@ def plot(results, n):
 
 
 def table(results):
-    lines = ["| Nozzle concept | Class | Held-out score before -> after | Line-width error before -> after | Shape F1 before -> after |",
+    lines = ["| Dispenser | Class | Held-out score before -> after | Line-width error before -> after | Shape F1 before -> after |",
              "|---|---|---|---|---|"]
     for pname, res in results.items():
         for cls in ("text", "shape", "logo"):

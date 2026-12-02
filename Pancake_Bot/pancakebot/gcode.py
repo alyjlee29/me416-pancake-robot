@@ -4,9 +4,11 @@ the A axis) or Marlin (E axis).
 Absolute positioning for everything; dispenser position is tracked here and
 reset to 0 at the top of every layer program (G92). Each layer is a separate
 program so the job runner can stop, park, photograph and dwell between them.
-With a Z unit the nozzle drops to `z.draw_mm` to dispense and lifts to
-`z.travel_mm` for every travel move, so it never drags through fresh batter.
-Park is outside the pan, so moves to and from it go at `z.clear_mm`, over the pan wall.
+Rev G5 has no Z unit: the nozzle is fixed `z.draw_mm` (~60 mm) above the pan
+floor, high enough to pass over fresh batter and the pan wall, so no Z words
+are written. With a Z unit (`z.enabled`) the nozzle drops to `z.draw_mm` to
+dispense and lifts to `z.travel_mm` for every travel move, and moves to and
+from park (outside the pan) go at `z.clear_mm`, over the pan wall.
 """
 from __future__ import annotations
 
@@ -17,6 +19,9 @@ import numpy as np
 from .config import MachineConfig
 from .geometry import turn_angles
 from .planner import Job, PlannedStroke
+
+
+PAN_WALL_CLEARANCE_MM = 5.0     # a fixed nozzle must pass at least this far over the pan wall
 
 
 class WorkspaceError(ValueError):
@@ -94,12 +99,12 @@ class GcodeWriter:
         self.z_to(cfg.z.draw_mm)
         valve = bool(cfg.gcode.valve_open)
         # Without a valve: push back what the last stroke sucked out, plus the volume
-        # a compliant hose stores at this stroke's flow (tau x Q), so flow starts at once.
+        # the compliant pump tubing stores at this stroke's flow (tau x Q), so flow starts at once.
         relief = 0.0
         if not valve and ext.pressure_relief:
             relief = ext.tau_s * ps.width * cfg.bead_height_mm * ps.speed
         if valve:
-            self.emit(cfg.gcode.valve_open)       # hose stays pressurised behind a closed valve
+            self.emit(cfg.gcode.valve_open)       # tubing stays pressurised behind a closed valve
         else:
             self.e_move((ext.retract_mm3 + ext.prime_mm3 + relief) / ext.mm3_per_unit)
         idx = _compress(p, ps.flow)
@@ -118,8 +123,14 @@ class GcodeWriter:
         self.z_to(cfg.z.travel_mm)
 
     def park(self):
-        x, y = self.cfg.park_mm
-        self.z_to(self.cfg.z.clear_mm)
+        cfg = self.cfg
+        x, y = cfg.park_mm
+        # Park (and home) are outside the pan. A fixed nozzle must already be over the pan wall.
+        if not cfg.z.enabled and cfg.z.draw_mm < cfg.pan.wall_height_mm + PAN_WALL_CLEARANCE_MM:
+            raise WorkspaceError(f"the nozzle is fixed {cfg.z.draw_mm:g} mm above the pan floor, so it can't "
+                                 f"cross the {cfg.pan.wall_height_mm:g} mm pan wall to park: raise the robot "
+                                 f"(z.draw_mm) or use a shallower pan")
+        self.z_to(cfg.z.clear_mm)
         self.emit(f"G0 X{x:.3f} Y{y:.3f} F{self.cfg.travel_speed_mm_s * 60:.0f}")
 
     def dwell(self, seconds: float):

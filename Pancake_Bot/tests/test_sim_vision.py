@@ -28,7 +28,7 @@ def test_marker_calibration_accuracy(cfg):
 
 
 def test_flow_model_conserves_volume():
-    tr = PlantTruth.preset("method2_syringe", flow_noise=0.0)
+    tr = PlantTruth.preset("rev_g5", flow_noise=0.0, pulsation=0.0)
     t = np.arange(0, 20, 0.01)
     e = np.clip(t - 1, 0, 5)                       # push 5 units then stop
     q = extruder_flow(t, e, tr, 100.0)
@@ -102,9 +102,22 @@ def test_pan_found_and_design_centred(cfg):
     assert res.served is not None and res.served.shape[2] == 3
 
 
+def test_roller_pulses_follow_the_rotor():
+    """A peristaltic pump pulses once per roller pass: twice the flow, twice as many pulses per second,
+    the same number per mL."""
+    tr = PlantTruth.preset("rev_g5", flow_noise=0.0, dead_s=0.0, tau_s=0.01)
+    t = np.arange(0, 60, 0.005)
+    crossings = []
+    for rate in (0.1, 0.2):                                 # 100 and 200 mm^3/s at 1000 mm^3 per unit
+        q = extruder_flow(t, t * rate, tr, 1000.0)[t > 1]
+        crossings.append(int(np.sum(np.diff(np.sign(q - q.mean())) != 0)))
+    passes = 59 * 100 * tr.gain / tr.pulse_mm3              # roller passes in 59 s at the lower flow
+    assert abs(crossings[0] - 2 * passes) <= 2 and abs(crossings[1] - 2 * crossings[0]) <= 3
+
+
 def test_valve_stops_flow(cfg):
-    """With a nozzle valve closed, a pressurised hose does not ooze."""
-    tr = PlantTruth.preset("pump_hose", flow_noise=0.0, pulsation=0.0, dead_s=0.0)
+    """With a nozzle valve closed (Rev G5 has none, but one can be added), pressurised tubing does not ooze."""
+    tr = PlantTruth.preset("rev_g5", flow_noise=0.0, pulsation=0.0, dead_s=0.0)
     t = np.arange(0, 6, 0.01)
     e = np.clip(t, 0, 2) * 0.1                              # pump runs for 2 s then stops
     open_until_2s = t < 2.0

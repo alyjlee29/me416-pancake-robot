@@ -17,7 +17,7 @@ class SimMachine(Machine):
         """pan_offset_mm: where the user actually put the pan relative to the nominal
         centre (nobody centres a pan perfectly on a frame with no base)."""
         self.cfg = cfg
-        self.truth = truth or PlantTruth.preset("pump_hose", seed=seed)
+        self.truth = truth or PlantTruth.preset("rev_g5", seed=seed)
         self.batter = BatterSim(cfg.workspace_mm, truth=self.truth)
         self.camera = SimCamera(cfg, pan_center_mm=np.asarray(cfg.pancake_center_mm) + pan_offset_mm, seed=seed)
         self.parser = GcodeParser(cfg)

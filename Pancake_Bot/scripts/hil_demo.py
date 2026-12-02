@@ -4,7 +4,7 @@ batter + camera are simulated from the controller's reported positions.
   python scripts/hil_demo.py --fake                 # no hardware: GRBL emulator on a pty (25x speed)
   python scripts/hil_demo.py --port /dev/tty.usbmodem1101 --pancakes 3
       (Arduino+GRBL with motors connected; NO batter needed. Run with the
-       extruder stepper disconnected or the syringe empty.)
+       pump motor disconnected or the bottle empty.)
 """
 import argparse
 import sys

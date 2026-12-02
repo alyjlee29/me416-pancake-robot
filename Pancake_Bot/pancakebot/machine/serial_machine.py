@@ -241,7 +241,7 @@ class SerialMachine(Machine):
         raise SerialError("timed out waiting for the robot to finish moving")
 
     def home(self):
-        """Home the axes (FluidNC: Z up, then X/Y to the front-left stops, squaring Y). This sets
+        """Home the axes (FluidNC: X/Y to the front-left stops, squaring Y; Z up first if fitted). This sets
         the G-code origin and turns on the controller's soft limits."""
         self._drain_acks()
         self.send(self.cfg.gcode.home_cmd, timeout=max(self.ack_timeout, 180.0))

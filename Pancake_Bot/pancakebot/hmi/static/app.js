@@ -64,7 +64,7 @@ async function preview() {
     const s = r.stats;
     $("#stats").innerHTML = `<span><b>${Math.round(s.est_time_s / 60 * 10) / 10} min</b>est. time</span>` +
       `<span><b>${s.batter_ml} mL</b>batter</span><span><b>${s.strokes}</b>strokes</span>` +
-      `<span><b>${esc(r.category)}</b>art class</span>` + (s.fits_cartridge ? "" : `<span style="color:var(--danger)"><b>refill!</b>exceeds cartridge</span>`);
+      `<span><b>${esc(r.category)}</b>art class</span>` + (s.fits_cartridge ? "" : `<span style="color:var(--danger)"><b>refill!</b>more than the bottle holds</span>`);
     $("#warnings").innerHTML = r.warnings.map(w => `<li>${esc(w)}</li>`).join("");
   } catch (e) { $("#warnings").innerHTML = `<li>${esc(e.message)}</li>`; }
 }
@@ -174,7 +174,7 @@ $("#gcode").onclick = async () => {
 };
 $("#connect").onclick = async () => {
   const b = $("#connect"); b.disabled = true; b.textContent = "Connecting…";
-  try { await api("/api/machine", {kind: $("#mkind").value, address: $("#port").value, plant: $("#plant").value}); refreshLearning(); }
+  try { await api("/api/machine", {kind: $("#mkind").value, address: $("#port").value}); refreshLearning(); }
   catch (e) { alert(e.message); }
   b.disabled = false; b.textContent = "Connect";
 };
@@ -200,7 +200,7 @@ $("#clearGriddle").onclick = async () => {
 };
 $("#mkind").onchange = () => {
   const k = $("#mkind").value;
-  $("#plant").disabled = k === "wifi" || k === "usb";
+  $("#plantNote").hidden = k === "wifi" || k === "usb";     // a real robot dispenses real batter
   if (k === "wifi" || k === "hil") $("#port").value = INFO.defaults.host || "";
   if (k === "usb") $("#port").value = INFO.defaults.usb || "";
   if (k === "sim") $("#port").value = "";
@@ -216,14 +216,18 @@ function refreshImage() {
 
 const fmt = (x, d = 2) => x === null || x === undefined ? "–" : (+x).toFixed(d);
 let wasBusy = false, shownKind = null;
+const PLANT_NAMES = {rev_g5: "Rev G5 pump"};             // simulated dispensers (sim/plant.py presets)
 async function poll() {
   try {
     const s = await api("/api/status");
     const m = s.machine;
     // keep the machine dropdown in step with what is actually connected
     const kind = m.kind === "hardware" ? (m.link === "wifi" ? "wifi" : "usb") : m.kind;
-    if (kind !== shownKind) { shownKind = kind; $("#mkind").value = kind; if (m.port) $("#port").value = m.port; }
-    $("#machinePill").textContent = `${{sim: "simulation", hil: "HIL", hardware: m.link === "wifi" ? "robot (Wi-Fi)" : "robot (USB)"}[m.kind] || m.kind}${m.plant ? " · " + m.plant.replace("_", " ") : ""}${m.state ? " · " + m.state : ""}${s.busy ? " · working" : ""}${m.paused ? " · paused at the robot: press Start on it to continue" : ""}`;
+    if (kind !== shownKind) {
+      shownKind = kind; $("#mkind").value = kind; if (m.port) $("#port").value = m.port;
+      $("#plantNote").hidden = kind === "wifi" || kind === "usb";
+    }
+    $("#machinePill").textContent = `${{sim: "simulation", hil: "HIL", hardware: m.link === "wifi" ? "robot (Wi-Fi)" : "robot (USB)"}[m.kind] || m.kind}${m.plant ? " · " + (PLANT_NAMES[m.plant] || m.plant.replace(/_/g, " ")) : ""}${m.state ? " · " + m.state : ""}${s.busy ? " · working" : ""}${m.paused ? " · paused at the robot: press Start on it to continue" : ""}`;
     $("#machinePill").classList.toggle("busy", s.busy);
     $("#make").disabled = $("#train").disabled = $("#clearGriddle").disabled = s.busy;
     $("#staleBanner").classList.toggle("hidden", !s.server_stale);
