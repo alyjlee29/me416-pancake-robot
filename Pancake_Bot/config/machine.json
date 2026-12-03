@@ -50,13 +50,15 @@
   "gcode": {
     "dialect": "grbl",
     "extruder_axis": "Z",
-    "host": "fluidnc.local",
-    "tcp_port": 23,
     "port": "",
     "baudrate": 115200,
     "valve_open": "",
     "valve_close": "",
-    "home_cmd": "$H"
+    "home_cmd": "$H",
+    "xy_steps_per_mm": 80.0,
+    "pump_steps_per_unit": 3200.0,
+    "dir_invert_mask": 0,
+    "limit_pins_invert": false
   },
   "pan": {
     "rim_diameter_mm": 254.0,
@@ -66,7 +68,6 @@
     "margin_mm": 10.0
   },
   "camera": {
-    "url": "",
     "index": 0,
     "width": 1280,
     "height": 960,

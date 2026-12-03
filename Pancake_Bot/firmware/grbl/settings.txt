@@ -1,0 +1,36 @@
+; GRBL 1.1 settings for the Pancake Bot's Arduino Uno. GENERATED from config/machine.json by
+; scripts/grbl_settings.py: edit machine.json and regenerate rather than editing this file.
+; Flash GRBL with the edits in firmware/grbl/README.md first, then write these to the Arduino:
+;   python scripts/grbl_settings.py --apply --port <the Arduino's port>
+; (or paste the lines into a GRBL sender's console). GRBL keeps them in its EEPROM.
+$0=10           ; step pulse, us
+$1=255          ; step idle delay: 255 = motors stay powered, so the gantry stays square and the pump holds
+$2=0            ; step pulse invert
+$3=0            ; direction invert: 1 = X, 2 = Y, 4 = pump (gcode.dir_invert_mask)
+$4=0            ; step enable invert
+$5=0            ; limit pins invert: 0 = normally-open switches to GND (gcode.limit_pins_invert)
+$6=0            ; probe pin invert
+$10=1           ; status report: machine position
+$11=0.050       ; junction deviation, mm: corners like the simulator
+$12=0.002       ; arc tolerance, mm
+$13=0           ; report in inches: 0 = mm
+$20=1           ; soft limits: refuse moves outside the travel (needs homing)
+$21=0           ; hard limits: the switches only home (motor noise on their wires trips false alarms)
+$22=1           ; homing: X and Y; locked after power-up until homed
+$23=7           ; homing direction invert: X, Y home toward the front-left; the pump's bit keeps its soft limit positive
+$24=200.000     ; homing feed, mm/min
+$25=2000.000    ; homing seek, mm/min
+$26=250         ; homing debounce, ms
+$27=1.500       ; homing pull-off, mm
+$100=80.000     ; X steps/mm: gcode.xy_steps_per_mm
+$101=80.000     ; Y steps/mm: gcode.xy_steps_per_mm
+$102=3200.000   ; pump steps/unit: 1 unit = 1000 mm3 of batter. MEASURE: gcode.pump_steps_per_unit
+$110=6000.000   ; X max rate, mm/min: travel_speed_mm_s
+$111=6000.000   ; Y max rate, mm/min
+$112=36.000     ; pump max rate, units/min
+$120=800.000    ; X acceleration, mm/s2: accel_mm_s2
+$121=800.000    ; Y acceleration, mm/s2
+$122=28.800     ; pump acceleration, units/s2
+$130=225.000    ; X travel, mm: workspace_mm
+$131=290.000    ; Y travel, mm: workspace_mm
+$132=100000.000 ; pump travel, units: never reached

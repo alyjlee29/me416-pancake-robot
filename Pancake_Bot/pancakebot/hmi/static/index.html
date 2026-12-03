@@ -102,11 +102,11 @@
   <section class="card" id="machineCard">
     <h2><span class="step">3</span>Machine</h2>
     <div class="row">
-      <select id="mkind"><option value="sim">Simulation</option><option value="wifi">Robot over Wi-Fi (ESP32)</option><option value="usb">Robot over USB cable</option><option value="hil">Hardware-in-the-loop (real motion, simulated batter)</option></select>
+      <select id="mkind"><option value="sim">Simulation</option><option value="usb">Robot (Arduino over USB, webcam)</option><option value="hil">Hardware-in-the-loop (real motion, simulated batter)</option></select>
     </div>
     <p class="hint" id="plantNote">Simulated dispenser: the Rev G5 carriage. A peristaltic pump on the carriage, fed from the
       bottle on its deck, pushes batter to a nozzle fixed above the pan (no Z axis: you set the robot's height by hand).</p>
-    <div class="row"><input id="port" placeholder="fluidnc.local, 192.168.0.1, or /dev/tty.usbserial-0001"><button id="connect" class="ghost">Connect</button></div>
+    <div class="row"><input id="port" list="portList" placeholder="Arduino's port: /dev/cu.usbmodem1101 or COM3"><datalist id="portList"></datalist><button id="connect" class="ghost">Connect</button></div>
     <div class="row"><button id="calibrate" class="ghost" title="The machine pipes 9 batter dots into the pan so the camera can map pixels to millimetres. Do it once after mounting the camera or changing the leg height.">Calibrate camera</button><span id="calNote" class="hint"></span></div>
     <nav class="tabs small" id="imgTabs">
       <button data-img="live" class="on">Camera</button><button data-img="overlay">Target vs actual</button><button data-img="served">Served (sim)</button>

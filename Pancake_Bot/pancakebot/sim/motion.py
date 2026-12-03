@@ -15,6 +15,10 @@ from ..config import MachineConfig
 
 WORD = re.compile(r"([A-Z])\s*(-?\d*\.?\d+)")
 
+# Corner speed model, in mm. The Arduino's GRBL gets the same value ($11, machine/grbl.py),
+# so the robot corners the way the simulator plans.
+JUNCTION_DEVIATION_MM = 0.05
+
 
 @dataclass
 class Move:
@@ -131,7 +135,8 @@ def _junction_speeds(moves, accel, jd):
     return vj, L
 
 
-def trajectory(moves: list[Move], accel: float, dt: float = 0.01, jd: float = 0.05, t0: float = 0.0):
+def trajectory(moves: list[Move], accel: float, dt: float = 0.01, jd: float = JUNCTION_DEVIATION_MM,
+               t0: float = 0.0):
     """Returns dict of arrays t, x, y, e, valve and z (nozzle height), sampled ~every dt,
     exact move ends included."""
     vj, L = _junction_speeds(moves, accel, jd)

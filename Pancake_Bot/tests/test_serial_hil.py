@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+from pancakebot.config import MachineConfig
 from pancakebot.design.compose import compose
 from pancakebot.design.spec import DesignSpec, IconSpec
 from pancakebot.learning.learner import Learner
@@ -14,15 +15,18 @@ from pancakebot.runner import Runner
 def fake(grbl_cfg):
     import os
     if not hasattr(os, "openpty"):
-        pytest.skip("USB-like emulator needs a Unix pseudo-terminal (the Wi-Fi emulator test still runs)")
+        pytest.skip("USB-like emulator needs a Unix pseudo-terminal (the TCP emulator tests still run)")
     f = FakeGrbl(grbl_cfg, speedup=50).start()
     yield f
     f.close()
 
 
 def test_stream_and_status(grbl_cfg, fake):
-    m = SerialMachine(grbl_cfg, port=fake.port, ack_timeout=5)
+    """Over a pseudo-terminal, like the Arduino's USB port. It doesn't restart when the port opens
+    (an Uno does), so the app gets GRBL's banner with a soft reset."""
+    m = SerialMachine(grbl_cfg, port=fake.port, ack_timeout=5, boot_s=0.2)
     m.connect()
+    assert m.firmware and m.status()["link"] == "usb" and not m.warnings
     m.home()
     m.run_program(["G90", "G92 Z0", "G1 X20 Y10 Z0.5 F1200", "G0 X5 Y5"])
     assert m.state == "Idle" and np.allclose(m.mpos[:2], (5, 5), atol=0.01)
@@ -31,9 +35,9 @@ def test_stream_and_status(grbl_cfg, fake):
 
 def test_g92_changes_wco_not_machine_position(grbl_cfg, fake):
     """Regression: re-zeroing the extruder must not look like a huge retraction."""
-    m = SerialMachine(grbl_cfg, port=fake.port, ack_timeout=5)
+    m = SerialMachine(grbl_cfg, port=fake.port, ack_timeout=5, boot_s=0.2)
     m.connect()
-    m.run_program(["G1 X1 A0.7 F600", "G92 A0", "G1 X2 A0.1 F600"])
+    m.run_program(["G1 X1 Z0.7 F600", "G92 Z0", "G1 X2 Z0.1 F600"])          # pump on Z
     m.realtime(b"?")
     import time
     time.sleep(0.2)
@@ -42,7 +46,7 @@ def test_g92_changes_wco_not_machine_position(grbl_cfg, fake):
 
 
 def test_hil_trial_learns(grbl_cfg, fake):
-    hil = HILMachine(grbl_cfg, port=fake.port, time_scale=50)
+    hil = HILMachine(grbl_cfg, port=fake.port, time_scale=50, boot_s=0.2)
     hil.connect()
     hil.home()
     d, _ = compose(DesignSpec(icons=[IconSpec(name="heart", size="medium")], pancake_shape="none",
@@ -69,22 +73,39 @@ def test_unwrap_removes_marlin_style_resets(cfg):
     assert np.all(np.diff(u) >= -1e-9) and u[-1] > 0.55
 
 
-def test_wifi_link_to_emulated_esp32(grbl_cfg):
-    """Same streaming code over TCP, the way the HMI talks to FluidNC's Telnet port."""
+def test_tcp_link_to_the_emulator(grbl_cfg):
+    """Same streaming code over TCP, for the emulator on Windows (scripts/fake_arduino.py --tcp)."""
     f = FakeGrbl(grbl_cfg, speedup=50, network=True).start()
     try:
         m = SerialMachine(grbl_cfg, port=f.port, ack_timeout=5)
         m.connect()
         m.home()
-        m.run_program(["G90", "G92 A0", "G1 Z2 F600", "G1 X30 Y20 A0.3 F1200", "G1 Z8 F600"])
-        assert m.status()["link"] == "wifi" and np.allclose(m.mpos, (30, 20, 0.3), atol=0.01)
+        m.run_program(["G90", "G92 Z0", "G1 X30 Y20 Z0.3 F1200"])
+        assert m.status()["link"] == "tcp" and np.allclose(m.mpos, (30, 20, 0.3), atol=0.01)
         m.close()
     finally:
         f.close()
 
 
-def test_network_addresses():
-    from pancakebot.machine.serial_machine import network_url
-    assert network_url("fluidnc.local") == "socket://fluidnc.local:23"
-    assert network_url("192.168.0.1:2323") == "socket://192.168.0.1:2323"
-    assert network_url("/dev/tty.usbserial-0001") is None and network_url("COM5") is None
+def test_port_addresses():
+    from pancakebot.machine.serial_machine import emulator_url
+    assert emulator_url("socket://127.0.0.1:2323") == "socket://127.0.0.1:2323"
+    for port in ("/dev/cu.usbmodem1101", "/dev/ttyACM0", "COM5"):
+        assert emulator_url(port) is None          # a real serial port: the Arduino
+    from pancakebot.machine.serial_machine import SerialError
+    with pytest.raises(SerialError, match="only for the GRBL emulator"):
+        SerialMachine(MachineConfig(), port="socket://example.com:23").connect()   # never a network host
+
+
+def test_arduino_is_found_by_its_usb_id(monkeypatch):
+    from types import SimpleNamespace
+
+    import serial.tools.list_ports as lp
+
+    from pancakebot.machine.serial_machine import find_arduino, list_ports
+    ports = [SimpleNamespace(device="/dev/cu.Bluetooth-Incoming-Port", description="n/a", vid=None),
+             SimpleNamespace(device="/dev/cu.usbmodem1101", description="Arduino Uno", vid=0x2341)]
+    monkeypatch.setattr(lp, "comports", lambda: ports)
+    assert list_ports()[0]["device"] == "/dev/cu.usbmodem1101" and find_arduino() == "/dev/cu.usbmodem1101"
+    ports.append(SimpleNamespace(device="/dev/cu.usbserial-10", description="USB2.0-Serial", vid=0x1A86))
+    assert find_arduino() == ""                     # two boards: the user picks one

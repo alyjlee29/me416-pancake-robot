@@ -1,4 +1,4 @@
-"""Hardware-in-the-loop: the REAL motion controller (Arduino + GRBL, stepper
+"""Hardware-in-the-loop: the REAL motion controller (the Arduino Uno + GRBL, stepper
 drivers, steppers - or FakeGrbl for desk testing) executes the G-code; we
 sample its reported position at ~20 Hz and feed that measured trajectory into
 the simulated extruder/batter/camera.
@@ -25,8 +25,8 @@ class HILMachine(SerialMachine):
     kind = "hil"
 
     def __init__(self, cfg: MachineConfig, port: str, truth: PlantTruth | None = None,
-                 poll_hz: float = 20.0, time_scale: float = 1.0, seed: int = 0):
-        super().__init__(cfg, port=port)
+                 poll_hz: float = 20.0, time_scale: float = 1.0, seed: int = 0, **serial_kw):
+        super().__init__(cfg, port=port, **serial_kw)
         self.truth = truth or PlantTruth.preset("rev_g5", seed=seed)
         self.batter = BatterSim(cfg.workspace_mm, truth=self.truth)
         self.camera = SimCamera(cfg, pan_center_mm=np.asarray(cfg.pancake_center_mm) + (9.0, -7.0), seed=seed)

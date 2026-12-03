@@ -174,8 +174,12 @@ $("#gcode").onclick = async () => {
 };
 $("#connect").onclick = async () => {
   const b = $("#connect"); b.disabled = true; b.textContent = "Connecting…";
-  try { await api("/api/machine", {kind: $("#mkind").value, address: $("#port").value}); refreshLearning(); }
-  catch (e) { alert(e.message); }
+  try {
+    const m = await api("/api/machine", {kind: $("#mkind").value, address: $("#port").value});
+    if (m.port) $("#port").value = m.port;
+    refreshLearning();
+    if (m.warning) alert(m.warning);          // e.g. the Arduino's GRBL settings differ from machine.json
+  } catch (e) { alert(e.message); }
   b.disabled = false; b.textContent = "Connect";
 };
 $("#calibrate").onclick = async () => {
@@ -198,13 +202,26 @@ $("#clearGriddle").onclick = async () => {
     imgTab = "live"; refreshImage();
   } catch (e) { alert(e.message); }
 };
-$("#mkind").onchange = () => {
+// Serial ports on this laptop for the port box; the Arduino (by its USB id) comes first.
+async function listPorts() {
+  try {
+    const {ports} = await api("/api/ports");
+    $("#portList").replaceChildren(...ports.map(p => {
+      const o = document.createElement("option"); o.value = p.device;
+      o.label = p.arduino ? `${p.description || "Arduino"} (Arduino)` : p.description; return o;
+    }));
+    return ports;
+  } catch { return []; }
+}
+$("#mkind").onchange = async () => {
   const k = $("#mkind").value;
-  $("#plantNote").hidden = k === "wifi" || k === "usb";     // a real robot dispenses real batter
-  if (k === "wifi" || k === "hil") $("#port").value = INFO.defaults.host || "";
-  if (k === "usb") $("#port").value = INFO.defaults.usb || "";
-  if (k === "sim") $("#port").value = "";
+  $("#plantNote").hidden = k === "usb";                      // a real robot dispenses real batter
+  if (k === "sim") { $("#port").value = ""; return; }
+  const ports = await listPorts();
+  const arduinos = ports.filter(p => p.arduino);
+  if (!$("#port").value) $("#port").value = INFO.defaults.port || (arduinos.length === 1 ? arduinos[0].device : "");
 };
+$("#port").onfocus = listPorts;
 
 function refreshImage() {
   const img = $("#camImg");
@@ -222,12 +239,12 @@ async function poll() {
     const s = await api("/api/status");
     const m = s.machine;
     // keep the machine dropdown in step with what is actually connected
-    const kind = m.kind === "hardware" ? (m.link === "wifi" ? "wifi" : "usb") : m.kind;
+    const kind = m.kind === "hardware" ? "usb" : m.kind;
     if (kind !== shownKind) {
       shownKind = kind; $("#mkind").value = kind; if (m.port) $("#port").value = m.port;
-      $("#plantNote").hidden = kind === "wifi" || kind === "usb";
+      $("#plantNote").hidden = kind === "usb";
     }
-    $("#machinePill").textContent = `${{sim: "simulation", hil: "HIL", hardware: m.link === "wifi" ? "robot (Wi-Fi)" : "robot (USB)"}[m.kind] || m.kind}${m.plant ? " · " + (PLANT_NAMES[m.plant] || m.plant.replace(/_/g, " ")) : ""}${m.state ? " · " + m.state : ""}${s.busy ? " · working" : ""}${m.paused ? " · paused at the robot: press Start on it to continue" : ""}`;
+    $("#machinePill").textContent = `${{sim: "simulation", hil: "HIL", hardware: "robot (Arduino)"}[m.kind] || m.kind}${m.plant ? " · " + (PLANT_NAMES[m.plant] || m.plant.replace(/_/g, " ")) : ""}${m.state ? " · " + m.state : ""}${s.busy ? " · working" : ""}${m.paused ? " · paused at the robot: press Start on it to continue" : ""}${m.warning ? " · GRBL settings differ from machine.json" : ""}`;
     $("#machinePill").classList.toggle("busy", s.busy);
     $("#make").disabled = $("#train").disabled = $("#clearGriddle").disabled = s.busy;
     $("#staleBanner").classList.toggle("hidden", !s.server_stale);

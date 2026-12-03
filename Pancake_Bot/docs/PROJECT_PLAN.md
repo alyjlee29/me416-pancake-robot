@@ -84,34 +84,35 @@ Open items for the ME team: how high the pan sits (with the CAD's legs the tip i
 the lowest setting, so the pan needs ~130 mm, or ~70 mm, under it, or shorter posts), mL per pump turn, roller count,
 tubing and nozzle sizes, and whether the cradle shortens the X travel (sheet 3).
 
-## 4. Interface contract (CAD prototype of 30 Nov: Cartesian gantry with a Y motor on each side, telescoping legs, 10" pan, ESP32)
+## 4. Interface contract (CAD prototype of 30 Nov: Cartesian gantry with a Y motor on each side, telescoping legs, 10" pan; Arduino + laptop + webcam since 3 Dec)
 
 Travel, park, pan and frame values come from the CAD prototype (the app's *Mechanical motion* tab).
 The dispenser is the Rev G5 X carriage (from its review sheets; not in the CAD file yet). The camera mast, limit switches and electronics aren't in the CAD yet.
+Electronics (3 Dec): a laptop runs the app and drives an Arduino Uno over USB; a USB webcam on the laptop watches the pan. No Raspberry Pi, ESP32 or Wi-Fi.
 
 Software adapts to whatever is built. These values go in `config/machine.json`.
 
 | Item | What software needs | Default in config |
 |---|---|---|
-| Controller | **ESP32 running FluidNC**: two-motor Y axis built in, Wi-Fi, Telnet port 23. Flash once; Wi-Fi is set by command, no reflash. See `docs/WIRELESS.md`. Its config, `firmware/fluidnc/config.yaml`, is generated from `machine.json` by `scripts/fluidnc_config.py`; fill in the board's pins. The ESP32 owns homing, soft limits and the Stop / Start / E-stop buttons | `gcode.dialect = grbl`, `gcode.host` |
-| Axes | X (motor on the left Y carriage), Y (one motor per side, one limit switch each so FluidNC squares the gantry), **Z = batter pump**. **No nozzle lift**: Rev G5 fixes the nozzle to the X carriage, so the pump takes Z (3-axis Arduino GRBL has no A; with a Z lift the pump moves to A). Homing: X and Y to the **front-left** stops. **Never the pump** | `gcode.extruder_axis = Z`, `z.enabled = false` |
-| Pump volume | Run the pump axis (Z) N units into a measuring cup: mm³ per unit | `extruder.mm3_per_unit` |
+| Controller | **Arduino Uno + CNC Shield V3 running GRBL 1.1h**, on a USB cable to the laptop. Flash GRBL once with two `config.h` edits (X/Y-only homing, origin at the switches; `firmware/grbl/README.md`). Its settings, `firmware/grbl/settings.txt`, are generated from `machine.json` and written over USB by `scripts/grbl_settings.py --apply`. GRBL owns homing, soft limits and the Stop / Start / E-stop buttons (shield pins Hold / Resume / Abort) | `gcode.dialect = grbl`, `gcode.port` |
+| Axes | X (motor on the left Y carriage), Y (one motor per side: the shield's A driver clones Y; one Y switch and the gantry squared by hand, or GRBL's dual-axis option with a second switch to square it on every homing), **Z = batter pump**. **No nozzle lift**: Rev G5 fixes the nozzle to the X carriage, so the pump takes Z (GRBL on the Uno has only X, Y, Z). Homing: X and Y to the **front-left** stops. **Never the pump** | `gcode.extruder_axis = Z`, `z.enabled = false` |
+| Pump volume | Run the pump axis (Z) N units into a measuring cup: mm³ per unit. Motor steps per unit go to GRBL (`$102`) | `extruder.mm3_per_unit`, `gcode.pump_steps_per_unit` |
 | Pump direction | Must reverse (suck-back): Rev G5 has no nozzle valve | `extruder.pressure_relief` |
 | Nozzle height | Fixed: the tip is 139 mm under the X beam. The customer sets the robot's height so it hovers ~60 mm (5–7 cm) above the pan floor, which clears the 40 mm pan wall for homing and park. With the CAD's frame the tip is 193 mm above the table (133 mm at the lowest legs), so the pan must sit ~130 mm (~70 mm) higher, or the posts get shorter: **open** | `z.enabled = false`, `z.draw_mm = 60` |
 | Workspace | The prototype's clear travel, **225 × 290 mm** (X −105…+120, Y −145…+145 mm from the frame middle), counted from the front-left stops. Pan centre (105, 145) = frame middle, where the CAD's pan sits | `workspace_mm`, `pancake_center_mm` |
 | Pan | The CAD's 10" pan: rim 254 mm, wall 40 mm, floor Ø248 mm (the CAD pan has straight walls; **measure the flat floor** of the real pan). Pancakes are limited to floor − 2 × 10 mm and to 200 mm, because there are only 105 mm of X travel left of the pan centre | `pan.*`, `max_diameter_mm` |
 | Park position | The rear-left stops (0, 290), so the X beam and carriage are out of the camera's view of the pan | `park_mm` |
-| Camera | **Wi-Fi snapshot camera** (ESP32-CAM / XIAO ESP32-S3 Sense) on a mast at the rear rail, with an arm reaching over the pan, ~470 mm above the pan floor (~300 mm above the rail tops with Rev G5 at 60 mm, ~90 mm over its bottle, which passes under it), seeing the whole pan at **≥2 px/mm**. **No markers needed** | `camera.url`, `camera.calibration = dots` |
+| Camera | **USB webcam** (720p or better) plugged into the laptop, on a mast at the rear rail, with an arm reaching over the pan, ~470 mm above the pan floor (~300 mm above the rail tops with Rev G5 at 60 mm, ~90 mm over its bottle, which passes under it), seeing the whole pan at **≥2 px/mm**. Its cable must reach the laptop (a USB extension is fine). The laptop's own camera is usually index 0, so the webcam is often 1: `scripts/camera_check.py --list`. **No markers needed** | `camera.index`, `camera.calibration = dots` |
 | Camera calibration | Once after mounting the camera or changing the leg height: **Calibrate camera** in the app. The machine pipes 9 batter dots; wipe them off | n/a |
 | Pan position | Detected by the camera before every pancake. The design is re-centred in the pan, and the app warns if the pancake won't fit | `pan.detect` |
-| Valve (optional) | Rev G5 has none. A pinch valve on a FluidNC digital output would stop drips without the suck-back | `gcode.valve_open/close` |
+| Valve (optional) | Rev G5 has none. A pinch valve on GRBL's coolant pin (A3; `M8` / `M9`) would stop drips without the suck-back | `gcode.valve_open/close` |
 | Speeds | 20 mm/s drawing, 30 mm/s fills, 100 mm/s travel, 800 mm/s² accel | `*_speed_mm_s`, `accel_mm_s2` |
 
 **Bring-up order (no batter until step 4):**
-1. Motors move: flash FluidNC with `firmware/fluidnc/config.yaml` (pins filled in for the board; until the limit switches are wired, set `gcode.home_cmd` to `""` so neither the app nor exported G-code tries to home), connect over Wi-Fi, and run `scripts/export_gcode.py --square 100 --dry`. Measure the square to check steps/mm (GT2 belt on 20-tooth pulleys: 40 mm per motor turn), that both Y motors turn the same way (the gantry stays square) and that no axis is mirrored.
-2. HIL: in the app, pick *Hardware-in-the-loop*, address `pancakebot.local`. The real gantry draws virtual pancakes, which checks the Wi-Fi link, homing and the vision loop.
-3. Camera: mount it on the mast, set `camera.url`, run `scripts/camera_check.py` for resolution, then **Calibrate camera** (needs batter).
-4. Batter: `scripts/sysid.py --port pancakebot.local --save` measures the pump's lag. Run the pump axis (Z) 10 units into a measuring cup for `extruder.mm3_per_unit`. Then make real pancakes, starting from the simulation-learned parameters (copy `data/learned/params_sim.json` → `params_hardware.json`).
+1. Motors move: flash GRBL 1.1h on the Arduino with the two `config.h` edits, wire the CNC shield and write the settings (`firmware/grbl/README.md`; until the limit switches are wired, set `gcode.home_cmd` to `""` first, so that neither GRBL, the app nor exported G-code tries to home). Plug in the USB cable and run `scripts/export_gcode.py --square 100 --dry` through a G-code sender. Measure the square to check steps/mm (GT2 belt on 20-tooth pulleys: 40 mm per motor turn), that both Y motors turn the same way (the gantry stays square) and that no axis is mirrored (fix it with `gcode.dir_invert_mask`).
+2. HIL: in the app, pick *Hardware-in-the-loop* and the Arduino's port (filled in when one Arduino is plugged in). The real gantry draws virtual pancakes, which checks the USB link, homing and the vision loop.
+3. Camera: mount the webcam on the mast, find its index with `scripts/camera_check.py --list` and set `camera.index`, run `scripts/camera_check.py` for resolution, then **Calibrate camera** (needs batter).
+4. Batter: `scripts/sysid.py --port /dev/cu.usbmodem1101 --save` (the Arduino's port) measures the pump's lag. Run the pump axis (Z) 10 units into a measuring cup for `extruder.mm3_per_unit`. Then make real pancakes, starting from the simulation-learned parameters (copy `data/learned/params_sim.json` → `params_hardware.json`).
 
 ## 5. Four-week plan (16 Nov → ~11 Dec)
 
@@ -132,7 +133,7 @@ Software adapts to whatever is built. These values go in `config/machine.json`.
 | Glare / steam fools the camera | Background subtraction against the empty hot griddle each pancake. Diffuse lighting. Camera off the steam axis |
 | Camera gets bumped / legs re-set to another height | Press *Calibrate camera* (9 dots, ~1 min). Small drift is absorbed by the learned registration offset |
 | Pan not centred (no base) | Pan found by the camera before every pancake; the design is re-centred and checked to fit |
-| Wi-Fi blocked or isolated on campus | Bring a travel router or use a phone hotspot (`docs/WIRELESS.md`). USB cable still works as a fallback |
+| USB cable pulled or laptop asleep mid-pancake | GRBL stops after the few moves already in its buffer, and the app ends the job with an error. Keep the laptop plugged in with sleep off during a demo |
 | Hardware late | Simulation + HIL mean software, learning and demos don't wait for batter |
 | LLM down / no network at the demo | Offline parser handles common requests (birthday, love, holidays, quoted text, shapes, sizes) |
 | Thermal / food safety | Markers and electronics outside the griddle. Removable food-contact parts |
@@ -140,6 +141,6 @@ Software adapts to whatever is built. These values go in `config/machine.json`.
 ## 7. Decisions needed
 
 1. **Professor:** approve "decorate = batter pancake art, with the shape of the pancake as part of it".
-2. **Nozzle team:** confirm the Rev J pump can reverse (Rev G5 has no valve), measure mL per turn, and decide how high the pan sits under the fixed nozzle (Section 3). Flash **FluidNC** on the ESP32.
-3. **Team:** which Wi-Fi to use at the demo (travel router or phone hotspot recommended; `docs/WIRELESS.md`) and which camera (ESP32-CAM on a mast recommended).
+2. **Nozzle team:** confirm the Rev J pump can reverse (Rev G5 has no valve), measure mL per turn, and decide how high the pan sits under the fixed nozzle (Section 3). Flash **GRBL 1.1h** with the two `config.h` edits on the Arduino (`firmware/grbl/README.md`).
+3. **Team:** which USB webcam (720p or better, on the mast with a cable long enough to reach the laptop), and one Y switch (gantry squared by hand) or two (GRBL squares it on every homing).
 4. **Team:** an Anthropic API key for the Claude intent feature in the demo (otherwise the offline parser is used).
