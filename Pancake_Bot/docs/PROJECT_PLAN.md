@@ -94,8 +94,8 @@ Software adapts to whatever is built. These values go in `config/machine.json`.
 | Item | What software needs | Default in config |
 |---|---|---|
 | Controller | **ESP32 running FluidNC**: two-motor Y axis built in, Wi-Fi, Telnet port 23. Flash once; Wi-Fi is set by command, no reflash. See `docs/WIRELESS.md`. Its config, `firmware/fluidnc/config.yaml`, is generated from `machine.json` by `scripts/fluidnc_config.py`; fill in the board's pins. The ESP32 owns homing, soft limits and the Stop / Start / E-stop buttons | `gcode.dialect = grbl`, `gcode.host` |
-| Axes | X (motor on the left Y carriage), Y (one motor per side, one limit switch each so FluidNC squares the gantry), **A = batter pump**. **No Z**: Rev G5 fixes the nozzle to the X carriage. Homing: X and Y to the **front-left** stops. **Never the pump** | `gcode.extruder_axis = A`, `z.enabled = false` |
-| Pump volume | Run the A axis N units into a measuring cup: mm³ per unit | `extruder.mm3_per_unit` |
+| Axes | X (motor on the left Y carriage), Y (one motor per side, one limit switch each so FluidNC squares the gantry), **Z = batter pump**. **No nozzle lift**: Rev G5 fixes the nozzle to the X carriage, so the pump takes Z (3-axis Arduino GRBL has no A; with a Z lift the pump moves to A). Homing: X and Y to the **front-left** stops. **Never the pump** | `gcode.extruder_axis = Z`, `z.enabled = false` |
+| Pump volume | Run the pump axis (Z) N units into a measuring cup: mm³ per unit | `extruder.mm3_per_unit` |
 | Pump direction | Must reverse (suck-back): Rev G5 has no nozzle valve | `extruder.pressure_relief` |
 | Nozzle height | Fixed: the tip is 139 mm under the X beam. The customer sets the robot's height so it hovers ~60 mm (5–7 cm) above the pan floor, which clears the 40 mm pan wall for homing and park. With the CAD's frame the tip is 193 mm above the table (133 mm at the lowest legs), so the pan must sit ~130 mm (~70 mm) higher, or the posts get shorter: **open** | `z.enabled = false`, `z.draw_mm = 60` |
 | Workspace | The prototype's clear travel, **225 × 290 mm** (X −105…+120, Y −145…+145 mm from the frame middle), counted from the front-left stops. Pan centre (105, 145) = frame middle, where the CAD's pan sits | `workspace_mm`, `pancake_center_mm` |
@@ -111,7 +111,7 @@ Software adapts to whatever is built. These values go in `config/machine.json`.
 1. Motors move: flash FluidNC with `firmware/fluidnc/config.yaml` (pins filled in for the board; until the limit switches are wired, set `gcode.home_cmd` to `""` so neither the app nor exported G-code tries to home), connect over Wi-Fi, and run `scripts/export_gcode.py --square 100 --dry`. Measure the square to check steps/mm (GT2 belt on 20-tooth pulleys: 40 mm per motor turn), that both Y motors turn the same way (the gantry stays square) and that no axis is mirrored.
 2. HIL: in the app, pick *Hardware-in-the-loop*, address `pancakebot.local`. The real gantry draws virtual pancakes, which checks the Wi-Fi link, homing and the vision loop.
 3. Camera: mount it on the mast, set `camera.url`, run `scripts/camera_check.py` for resolution, then **Calibrate camera** (needs batter).
-4. Batter: `scripts/sysid.py --port pancakebot.local --save` measures the pump's lag. Run the A axis 10 units into a measuring cup for `extruder.mm3_per_unit`. Then make real pancakes, starting from the simulation-learned parameters (copy `data/learned/params_sim.json` → `params_hardware.json`).
+4. Batter: `scripts/sysid.py --port pancakebot.local --save` measures the pump's lag. Run the pump axis (Z) 10 units into a measuring cup for `extruder.mm3_per_unit`. Then make real pancakes, starting from the simulation-learned parameters (copy `data/learned/params_sim.json` → `params_hardware.json`).
 
 ## 5. Four-week plan (16 Nov → ~11 Dec)
 

@@ -32,7 +32,8 @@ def main():
     cfg = MachineConfig.load()
     # HIL needs GRBL's real-time '?' position reports
     if cfg.gcode.dialect != "grbl":
-        cfg.gcode.dialect, cfg.gcode.extruder_axis, cfg.gcode.home_cmd = "grbl", "A", "$H"
+        cfg.gcode.dialect, cfg.gcode.home_cmd = "grbl", "$H"
+        cfg.gcode.extruder_axis = "A" if cfg.z.enabled else "Z"     # Z is the nozzle lift when there is one
     fake = None
     scale = 1.0
     if a.fake:

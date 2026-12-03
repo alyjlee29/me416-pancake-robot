@@ -45,14 +45,22 @@ def test_grbl_dialect(grbl_cfg):
     assert " A" in txt and " E" not in txt and "G4 P" in txt and "$H" in txt and "M82" not in txt
 
 
-def test_fixed_nozzle_writes_no_z(cfg):
-    """Rev G5 has no Z axis: no Z words, and the fixed nozzle passes over the pan wall to park."""
+def test_pump_on_z_by_default(cfg):
+    """Rev G5 has no Z lift, so the pump takes Z (3-axis Arduino GRBL has no A axis)."""
+    d, _ = compose(DesignSpec(text_lines=["HI"]), cfg)
+    txt = "\n".join(full_program(plan(d, cfg, Learner(path=None)), cfg))
+    assert cfg.gcode.extruder_axis == "Z" and "G92 Z0" in txt and " A" not in txt
+
+
+def test_fixed_nozzle_never_moves(cfg):
+    """Rev G5 has no Z lift: the nozzle stays put, and passes over the pan wall to park."""
     d, _ = compose(DesignSpec(text_lines=["HI"], pancake_shape="none"), cfg)
     job = plan(d, cfg, Learner(path=None))
-    lines = full_program(job, cfg)
-    assert not cfg.z.enabled and not any(" Z" in ln or ln.startswith("G1 Z") for ln in lines)
+    assert not cfg.z.enabled
     tr = trajectory(GcodeParser(cfg).parse(layer_program(job, 0, cfg)), cfg.accel_mm_s2)
     assert np.allclose(tr["z"], cfg.z.draw_mm) and cfg.z.draw_mm > cfg.pan.wall_height_mm
+    cfg.gcode.extruder_axis = "A"                   # pump off Z: then no Z word is written at all
+    assert not any(" Z" in ln or ln.startswith("G1 Z") for ln in full_program(job, cfg))
 
 
 def test_fixed_nozzle_too_low_for_the_pan_wall_is_refused(cfg):
@@ -67,6 +75,7 @@ def test_fixed_nozzle_too_low_for_the_pan_wall_is_refused(cfg):
 def test_nozzle_lifts_for_travel(cfg):
     """With a Z unit (not on Rev G5) the nozzle drops to pipe and lifts for every travel move."""
     cfg.z.enabled, cfg.z.draw_mm = True, 2.0
+    cfg.gcode.extruder_axis = "A"                   # the lift takes Z, so the pump moves to A
     d, _ = compose(DesignSpec(text_lines=["HI"], pancake_shape="none"), cfg)
     lines = layer_program(plan(d, cfg, Learner(path=None)), 0, cfg)
     z, g0 = None, []
@@ -106,7 +115,7 @@ def test_dispenser_on_z_is_rejected(cfg):
 
 
 def test_trajectory_respects_feed_and_corners(cfg):
-    moves = GcodeParser(cfg).parse(["G1 X0 Y0 F1200", "G1 X50 Y0 A1 F1200", "G1 X50 Y50 A2"])
+    moves = GcodeParser(cfg).parse(["G1 X0 Y0 F1200", "G1 X50 Y0 Z1 F1200", "G1 X50 Y50 Z2"])   # pump on Z
     tr = trajectory(moves, cfg.accel_mm_s2, dt=0.005)
     v = np.hypot(np.diff(tr["x"]), np.diff(tr["y"])) / np.diff(tr["t"])
     assert v.max() <= 20.0 + 1e-6                     # feed limit (1200 mm/min)
@@ -133,6 +142,7 @@ def test_title_cannot_inject_gcode(cfg):
 def test_trajectory_reports_nozzle_height(cfg):
     """With a Z unit the 3D view animates the lift: down to draw height to pipe, up for every travel."""
     cfg.z.enabled, cfg.z.draw_mm = True, 2.0
+    cfg.gcode.extruder_axis = "A"                   # the lift takes Z, so the pump moves to A
     moves = GcodeParser(cfg).parse(["G1 Z8 F600", "G0 X10 Y0", "G1 Z2 F600", "G1 X40 Y0 A1 F1200", "G1 Z8 F600"])
     tr = trajectory(moves, cfg.accel_mm_s2, dt=0.01)
     assert len(tr["z"]) == len(tr["t"])

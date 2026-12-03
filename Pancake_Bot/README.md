@@ -157,7 +157,7 @@ Size control (8/18) is a parameter of every class.
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest -q        # 86 tests, ~70 s: design, G-code, sim, vision + calibration, learning, LLM (mocked), Wi-Fi/serial/HIL, ESP32 homing/limits/buttons + FluidNC config, HMI + 3D replay + security
+.venv/bin/python -m pytest -q        # 87 tests, ~70 s: design, G-code, sim, vision + calibration, learning, LLM (mocked), Wi-Fi/serial/HIL, ESP32 homing/limits/buttons + FluidNC config, HMI + 3D replay + security
 ```
 
 ## Security

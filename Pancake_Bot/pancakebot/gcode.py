@@ -1,14 +1,15 @@
 """Job -> G-code for GRBL-protocol firmware (FluidNC/grblHAL/GRBL: dispenser on
-the A axis) or Marlin (E axis).
+the Z axis, or on A when a Z lift is fitted) or Marlin (E axis).
 
 Absolute positioning for everything; dispenser position is tracked here and
 reset to 0 at the top of every layer program (G92). Each layer is a separate
 program so the job runner can stop, park, photograph and dwell between them.
 Rev G5 has no Z unit: the nozzle is fixed `z.draw_mm` (~60 mm) above the pan
-floor, high enough to pass over fresh batter and the pan wall, so no Z words
-are written. With a Z unit (`z.enabled`) the nozzle drops to `z.draw_mm` to
-dispense and lifts to `z.travel_mm` for every travel move, and moves to and
-from park (outside the pan) go at `z.clear_mm`, over the pan wall.
+floor, high enough to pass over fresh batter and the pan wall, so the nozzle
+is never moved (any Z words drive the pump). With a Z unit (`z.enabled`) the
+nozzle drops to `z.draw_mm` to dispense and lifts to `z.travel_mm` for every
+travel move, and moves to and from park (outside the pan) go at `z.clear_mm`,
+over the pan wall.
 """
 from __future__ import annotations
 

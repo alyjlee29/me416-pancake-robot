@@ -70,13 +70,13 @@ axes:
         direction_pin: NO_PIN
         disable_pin: NO_PIN
 
-  # No Z axis: Rev G5 fixes the nozzle to the X carriage, and the customer sets the robot's
+  # No nozzle lift: Rev G5 fixes the nozzle to the X carriage, and the customer sets the robot's
   # height by hand so the tip hovers ~60 mm above the pan floor (z.draw_mm), over the
-  # pan wall. FluidNC still reports a Z position (motorless), so A keeps its place.
+  # pan wall. So the pump takes the Z axis (gcode.extruder_axis).
 
-  # A: batter pump. 1 unit = 1000 mm3 of batter (extruder.mm3_per_unit). Never homed.
-  a:
-    steps_per_mm: 1000.000    # MEASURE: run A 10 units into a measuring cup
+  # Z: batter pump. 1 unit = 1000 mm3 of batter (extruder.mm3_per_unit). Never homed.
+  z:
+    steps_per_mm: 1000.000    # MEASURE: run Z 10 units into a measuring cup
     max_rate_mm_per_min: 36.000
     acceleration_mm_per_sec2: 28.800
     max_travel_mm: 1000.000

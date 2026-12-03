@@ -49,7 +49,7 @@
   },
   "gcode": {
     "dialect": "grbl",
-    "extruder_axis": "A",
+    "extruder_axis": "Z",
     "host": "fluidnc.local",
     "tcp_port": 23,
     "port": "",

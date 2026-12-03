@@ -35,7 +35,7 @@ class ExtruderConfig:
     # short outlet to a Luer nozzle. No shut-off valve: the pump reverses to stop drips.
     kind: str = "pump"
     # Batter volume moved per 1.0 unit of the dispenser axis in G-code.
-    # Measure it: run the pump N units of the A axis into a measuring cup and divide.
+    # Measure it: run the pump N units of its axis (gcode.extruder_axis) into a measuring cup and divide.
     # 1000 mm^3 = 1 mL per unit is a placeholder (about one rotor turn, if the pump moves ~1 mL/rev).
     mm3_per_unit: float = 1000.0
     capacity_mm3: float = 350000.0  # bottle: Rev G5 seats a 60 mm bottle, 131 mm tall (assumed) -> < 370 mL
@@ -68,7 +68,9 @@ class GcodeConfig:
     # "grbl" = GRBL-protocol firmware: FluidNC on ESP32 (recommended), grblHAL, GRBL
     # "marlin" = Marlin (E axis)
     dialect: str = "grbl"
-    extruder_axis: str = "A"        # pump motor axis (A on FluidNC/GRBL; E on Marlin). Not Z: Z stays free for a nozzle lift
+    # Pump motor axis for GRBL/FluidNC (Marlin always uses E). Z: Rev G5 has no nozzle lift, and
+    # 3-axis GRBL on an Arduino has no A. With a Z lift (z.enabled), move the pump to A.
+    extruder_axis: str = "Z"
     # Connection. Wi-Fi: host + tcp_port (FluidNC Telnet = 23). USB: port = /dev/tty.usbserial-...
     host: str = "fluidnc.local"
     tcp_port: int = 23
