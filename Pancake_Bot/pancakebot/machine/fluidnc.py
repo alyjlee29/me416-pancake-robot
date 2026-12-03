@@ -3,8 +3,9 @@
 The ESP32 runs FluidNC. With this config it owns the machine's own safety and limits,
 so they hold even if the Pi crashes or sends a bad line:
 
-  * homing: Z up first (the nozzle leaves the pan), then X and Y to the front-left stops,
-    with the two Y motors squared on their own switches
+  * homing: X and Y to the front-left stops, with the two Y motors squared on their own
+    switches (Rev G5 has no Z lift: the nozzle is fixed above the pan wall and the pump runs
+    on Z; with a Z lift, Z homes up first so the nozzle leaves the pan, and the pump is on A)
   * soft limits: it refuses any move outside the travel in machine.json, whatever the Pi sends
   * start.must_home: after power-up it won't move until it has homed
   * Stop / Start / emergency-stop buttons on the robot (feed hold, cycle start, estop)
@@ -31,9 +32,9 @@ BELT_MM_PER_TURN = 40.0
 XY_STEPS_PER_MM = FULL_STEPS * MICROSTEPS / BELT_MM_PER_TURN
 
 # Not measured yet. Placeholders so the file is complete; each one is flagged in the YAML.
-Z_STEPS_PER_MM = 100.0          # depends on the Z spool diameter
-A_STEPS_PER_UNIT = 1000.0       # pump: steps per G-code unit (= extruder.mm3_per_unit of batter)
-Z_HOME_MM = 60.0                # nozzle height above the pan floor when the Z switch trips
+Z_STEPS_PER_MM = 100.0          # only with a Z lift: depends on its drive
+PUMP_STEPS_PER_UNIT = 1000.0    # pump: steps per G-code unit (= extruder.mm3_per_unit of batter)
+Z_HOME_MM = 60.0                # only with a Z lift: nozzle height above the pan floor at the Z switch
 
 
 def _f(v: float) -> str:
@@ -56,18 +57,43 @@ def _motor(name: str, limit_pin: str | None, note: str = "") -> list[str]:
     return out + _stepper("      ")
 
 
+def _z_axis(cfg: MachineConfig, z_home_mm: float) -> list[str]:
+    """Only for a machine with a Z lift (z.enabled): Z homes up first, out of the pan."""
+    return [
+        "  # Z: nozzle lift. Z0 = nozzle touching the pan floor. Homes UP first, so the nozzle is out",
+        "  # of the pan before X/Y move; soft limits then keep it above the pan floor.",
+        "  z:",
+        f"    steps_per_mm: {_f(Z_STEPS_PER_MM)}     # MEASURE: depends on the Z drive",
+        f"    max_rate_mm_per_min: {_f(cfg.z.speed_mm_s * 60.0)}",
+        "    acceleration_mm_per_sec2: 200.000",
+        f"    max_travel_mm: {_f(z_home_mm)}",
+        "    soft_limits: true",
+        "    homing:",
+        "      cycle: 1",
+        "      positive_direction: true",
+        f"      mpos_mm: {_f(z_home_mm)}          # MEASURE: nozzle height above the pan floor at the Z switch",
+        "      seek_mm_per_min: 600.000",
+        "      feed_mm_per_min: 100.000",
+        "      settle_ms: 250",
+        *_motor("motor0", "limit_pos_pin"),
+        "",
+    ]
+
+
 def render_config(cfg: MachineConfig, z_home_mm: float = Z_HOME_MM) -> str:
     g, ext, z = cfg.gcode, cfg.extruder, cfg.z
-    if g.dialect != "grbl" or g.extruder_axis != "A":
-        raise ValueError("the FluidNC config expects gcode.dialect = grbl with the pump on the A axis")
-    if not z.enabled:
-        raise ValueError("the FluidNC config expects the Z lift (z.enabled = true)")
-    if z_home_mm <= z.clear_mm:
+    pump = g.extruder_axis.upper()
+    if g.dialect != "grbl" or pump not in ("Z", "A"):
+        raise ValueError("the FluidNC config expects gcode.dialect = grbl with the pump on the Z or A axis")
+    if z.enabled and pump == "Z":
+        raise ValueError("Z is the nozzle lift: put the pump on A (gcode.extruder_axis)")
+    if z.enabled and z_home_mm <= z.clear_mm:
         raise ValueError(f"Z must home above z.clear_mm ({z.clear_mm} mm), or park moves would hit the limit")
+    xy_cycle = 2 if z.enabled else 1                # with a Z lift, Z homes first (cycle 1)
     W, H = cfg.workspace_mm
     xy_rate = cfg.travel_speed_mm_s * 60.0          # G0 runs at max_rate: keep it what the planner assumes
     # Pump: fastest rate any move asks of it (suck-back, or the fill flow), with room for the learned
-    # flow multiplier. Its acceleration must not slow down coordinated X/Y/A drawing moves.
+    # flow multiplier. Its acceleration must not slow down coordinated X/Y/pump drawing moves.
     units_per_mm = cfg.mm3_per_mm("fill") / ext.mm3_per_unit
     fill_rate = units_per_mm * cfg.fill_speed_mm_s * 60.0
     retract_rate = ext.retract_speed_mm3_s / ext.mm3_per_unit * 60.0
@@ -102,7 +128,7 @@ def render_config(cfg: MachineConfig, z_home_mm: float = Z_HOME_MM) -> str:
         f"    max_travel_mm: {_f(W)}",
         "    soft_limits: true        # refuses moves outside 0..max_travel after homing",
         "    homing:",
-        "      cycle: 2",
+        f"      cycle: {xy_cycle}",
         "      positive_direction: false",
         "      mpos_mm: 0.000",
         "      seek_mm_per_min: 2000.000",
@@ -118,7 +144,7 @@ def render_config(cfg: MachineConfig, z_home_mm: float = Z_HOME_MM) -> str:
         f"    max_travel_mm: {_f(H)}",
         "    soft_limits: true",
         "    homing:",
-        "      cycle: 2",
+        f"      cycle: {xy_cycle}",
         "      positive_direction: false",
         "      mpos_mm: 0.000",
         "      seek_mm_per_min: 2000.000",
@@ -127,26 +153,15 @@ def render_config(cfg: MachineConfig, z_home_mm: float = Z_HOME_MM) -> str:
         *_motor("motor0", "limit_neg_pin", "                # left side"),
         *_motor("motor1", "limit_neg_pin", "                # right side: its own switch, for squaring"),
         "",
-        "  # Z: nozzle lift (spool on the X carriage). Z0 = nozzle touching the pan floor. Homes UP first,",
-        "  # so the nozzle is out of the pan before X/Y move; soft limits then keep it above the pan floor.",
-        "  z:",
-        f"    steps_per_mm: {_f(Z_STEPS_PER_MM)}     # MEASURE: depends on the spool diameter",
-        f"    max_rate_mm_per_min: {_f(z.speed_mm_s * 60.0)}",
-        "    acceleration_mm_per_sec2: 200.000",
-        f"    max_travel_mm: {_f(z_home_mm)}",
-        "    soft_limits: true",
-        "    homing:",
-        "      cycle: 1",
-        "      positive_direction: true",
-        f"      mpos_mm: {_f(z_home_mm)}          # MEASURE: nozzle height above the pan floor at the Z switch",
-        "      seek_mm_per_min: 600.000",
-        "      feed_mm_per_min: 100.000",
-        "      settle_ms: 250",
-        *_motor("motor0", "limit_pos_pin"),
-        "",
-        f"  # A: batter pump. 1 unit = {ext.mm3_per_unit:g} mm3 of batter (extruder.mm3_per_unit). Never homed.",
-        "  a:",
-        f"    steps_per_mm: {_f(A_STEPS_PER_UNIT)}    # MEASURE: run A 10 units into a measuring cup",
+        *(_z_axis(cfg, z_home_mm) if z.enabled else [
+            "  # No nozzle lift: Rev G5 fixes the nozzle to the X carriage, and the customer sets the robot's",
+            f"  # height by hand so the tip hovers ~{z.draw_mm:g} mm above the pan floor (z.draw_mm), over the",
+            "  # pan wall. " + ("So the pump takes the Z axis (gcode.extruder_axis)." if pump == "Z" else
+                                "FluidNC still reports a Z position (motorless), so A keeps its place."),
+            ""]),
+        f"  # {pump}: batter pump. 1 unit = {ext.mm3_per_unit:g} mm3 of batter (extruder.mm3_per_unit). Never homed.",
+        f"  {pump.lower()}:",
+        f"    steps_per_mm: {_f(PUMP_STEPS_PER_UNIT)}    # MEASURE: run {pump} 10 units into a measuring cup",
         f"    max_rate_mm_per_min: {_f(a_rate)}",
         f"    acceleration_mm_per_sec2: {_f(a_accel)}",
         "    max_travel_mm: 1000.000",
@@ -163,8 +178,8 @@ def render_config(cfg: MachineConfig, z_home_mm: float = Z_HOME_MM) -> str:
         "  estop_pin: NO_PIN           # PINS: emergency stop. Also wire it to cut the motor power supply",
         "",
         "user_outputs:",
-        "  digital0_pin: NO_PIN        # PINS: nozzle pinch valve. M62 P0 opens, M63 P0 closes; set",
-        "                              # gcode.valve_open / valve_close in machine.json to use it",
+        "  digital0_pin: NO_PIN        # PINS: optional nozzle pinch valve (Rev G5 has none). M62 P0 opens,",
+        "                              # M63 P0 closes; set gcode.valve_open / valve_close in machine.json to use it",
         "",
         "start:",
         "  must_home: true             # won't move after power-up until it has homed ($H)",

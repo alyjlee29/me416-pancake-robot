@@ -4,9 +4,10 @@ Turns what the machine did for one pancake (or what it would do, for a design
 that hasn't run yet) into a compact timeline the browser replays on the CAD
 model of the gantry:
 
-  frames  nozzle x/y/z every 50 ms, plus the commanded pump flow and the batter
-          flow that actually left the nozzle (the simulated hose lags, oozes and
-          pulses, which is what the learning corrects)
+  frames  nozzle x/y/z every 50 ms (z is fixed on Rev G5, which has no Z axis), plus
+          the commanded pump flow and the batter flow that actually left the nozzle
+          (the simulated pump lags and pulses, and the batter takes a moment to fall:
+          what the learning corrects)
   layers  start/end time, shade, stroke start times, the dwell that follows
   batter  for the simulator: a small PNG saying when batter first landed on each
           0.4 mm pixel of the griddle and in which layer, so the 3D pan fills in

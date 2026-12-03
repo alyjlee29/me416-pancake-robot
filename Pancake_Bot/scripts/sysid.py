@@ -1,6 +1,6 @@
 """Identify the batter flow dynamics (lag tau, dead time, steady width ratio).
 
-  python scripts/sysid.py --sim method2_syringe        # check against a known simulated plant
+  python scripts/sysid.py --sim rev_g5                 # check against a known simulated plant
   python scripts/sysid.py --port /dev/tty.usbmodem1101 # real machine (batter loaded, camera mounted)
   python scripts/sysid.py --port ... --save            # write tau/dead into config/machine.json
 
@@ -20,7 +20,7 @@ from pancakebot.runner import Runner  # noqa: E402
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--sim", help="plant preset: method2_syringe | method1_pump_hose")
+    ap.add_argument("--sim", help="plant preset: rev_g5 (the Rev G5 carriage pump) | ideal")
     ap.add_argument("--port")
     ap.add_argument("--save", action="store_true")
     a = ap.parse_args()

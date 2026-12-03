@@ -105,23 +105,36 @@ def test_fluidnc_config_owns_limits_homing_and_buttons():
     cfg = MachineConfig()
     y = render_config(cfg)
     W, H = cfg.workspace_mm
-    x, yy, z, a = (_block(y, k) for k in "xyza")
+    x, yy, a = (_block(y, k) for k in "xyz")                              # Rev G5: no Z lift, pump on Z
+    assert "\n  a:\n" not in y and "limit_" not in a                    # 3 axes; the pump has no switch
     assert f"max_travel_mm: {W:.3f}" in x and f"max_travel_mm: {H:.3f}" in yy
-    assert all("soft_limits: true" in b for b in (x, yy, z)) and "soft_limits: false" in a
+    assert all("soft_limits: true" in b for b in (x, yy)) and "soft_limits: false" in a
     assert yy.count("limit_neg_pin") == 2 and "motor1:" in yy             # one switch per Y motor: squaring
-    assert "cycle: 1" in z and "cycle: 2" in x and "cycle: 2" in yy        # Z lifts out of the pan first
+    assert "cycle: 1" in x and "cycle: 1" in yy                            # X and Y home together
     assert "cycle: 0" in a and "allow_single_axis: false" in a             # the pump never homes
     assert f"max_rate_mm_per_min: {cfg.travel_speed_mm_s * 60:.3f}" in x   # G0 speed = what the planner assumes
     for key in ("feed_hold_pin", "cycle_start_pin", "estop_pin", "digital0_pin", "must_home: true"):
         assert key in y
-    # Z homes above the park height, so park moves stay inside the soft limits
+
+
+def test_fluidnc_config_with_a_z_lift():
+    """A machine with a Z unit: Z homes up first (out of the pan), above the park height."""
+    cfg = MachineConfig()
+    cfg.z.enabled = True
+    with pytest.raises(ValueError):                 # the lift needs Z, so the pump can't stay there
+        render_config(cfg)
+    cfg.gcode.extruder_axis = "A"
+    y = render_config(cfg)
+    x, yy, z, a = (_block(y, k) for k in "xyza")
+    assert "soft_limits: true" in z and "cycle: 1" in z and "cycle: 2" in x and "cycle: 2" in yy
+    assert "cycle: 0" in a and "soft_limits: false" in a
     z_top = float(re.search(r"mpos_mm: ([\d.]+)", z).group(1))
     assert z_top > cfg.z.clear_mm
 
 
 def test_fluidnc_pump_limits_never_slow_down_drawing():
     cfg = MachineConfig()
-    a = _block(render_config(cfg), "a")
+    a = _block(render_config(cfg), cfg.gcode.extruder_axis.lower())
     rate = float(re.search(r"max_rate_mm_per_min: ([\d.]+)", a).group(1))
     acc = float(re.search(r"acceleration_mm_per_sec2: ([\d.]+)", a).group(1))
     per_mm = cfg.mm3_per_mm("fill") / cfg.extruder.mm3_per_unit * 1.5      # with a 1.5x learned flow boost

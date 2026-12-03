@@ -50,7 +50,7 @@ def test_hil_trial_learns(grbl_cfg, fake):
     r = Runner(hil, grbl_cfg, Learner(path=None))
     res = [r.run(d, "class") for _ in range(2)]
     s = [x.meas for x in res]
-    # the HMI's 3D replay also works from the HIL log (GRBL reports no nozzle height: it is estimated)
+    # the HMI's 3D replay also works from the HIL log (nozzle height isn't logged: it comes from the config)
     from pancakebot.hmi.motion import run_motion
     m = run_motion(hil, res[-1].job, grbl_cfg, res[-1].pan)
     hil.close()

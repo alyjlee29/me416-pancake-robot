@@ -27,7 +27,7 @@ class HILMachine(SerialMachine):
     def __init__(self, cfg: MachineConfig, port: str, truth: PlantTruth | None = None,
                  poll_hz: float = 20.0, time_scale: float = 1.0, seed: int = 0):
         super().__init__(cfg, port=port)
-        self.truth = truth or PlantTruth.preset("pump_hose", seed=seed)
+        self.truth = truth or PlantTruth.preset("rev_g5", seed=seed)
         self.batter = BatterSim(cfg.workspace_mm, truth=self.truth)
         self.camera = SimCamera(cfg, pan_center_mm=np.asarray(cfg.pancake_center_mm) + (9.0, -7.0), seed=seed)
         self.poll_hz = poll_hz
@@ -37,11 +37,11 @@ class HILMachine(SerialMachine):
         self._poll = False
         self._t0 = time.time()
         self.status_cb = self._on_status
-        self.motion_log: list[dict] = []         # as SimMachine (no nozzle height: GRBL reports XY + pump)
+        self.motion_log: list[dict] = []         # as SimMachine (nozzle height not logged: XY + pump only)
 
     def _on_status(self, t, state, wpos, mpos):
-        # XY in work coordinates (what the G-code targets); extruder in MACHINE
-        # coordinates = physical plunger position, which never jumps on G92.
+        # XY in work coordinates (what the G-code targets); pump in MACHINE
+        # coordinates = physical rotor position, which never jumps on G92.
         if self._poll:
             with self._lock:
                 self._samples.append((t, wpos[0], wpos[1], mpos[2]))

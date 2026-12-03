@@ -2,8 +2,9 @@
 //   2 Mechanical motion  the CAD prototype of the X/Y/Z gantry (30 Nov 2026), moved by hand. Its dimensions
 //                        are the true ones: config/machine.json takes its travel, pan and park from it.
 //   3 Combined           the same model driven by a real job: the gantry follows the simulated G-code,
-//                        batter appears where the simulated dispenser put it, the camera photographs
-//                        each layer and the learner scores the pancake.
+//                        carrying the Rev G5 batter carriage (pump, bottle, fixed nozzle; drawn from its
+//                        review sheets), batter appears where the simulated dispenser put it, the camera
+//                        photographs each layer and the learner scores the pancake.
 // Loaded as an ES module after app.js, which provides window.pancake (shared state and helpers).
 import * as THREE from "three";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
@@ -21,16 +22,24 @@ const X = 378.8, Y = 430.8, H = 12.7, R = 25.4, YB = 215, ZB = 40.4, ZYB = 20.75
       ZFLOOR = -296.5, GROUND = -304, YM = Y + 33.42, XR = X - H, XL = H;
 // Clear travel in mm from the middle, from the prototype's collision check (5 mm steps).
 const TRAVEL = {x: [-105, 120], y: [-145, 145]};
-// X carriage centre with both axes in the middle. The dispenser isn't in the CAD yet, so the
-// nozzle is drawn hanging straight below this point.
+// X carriage centre with both axes in the middle (on the X beam's centreline).
 const CARRIAGE = [189.15, 214.9];
+// Rev G5 batter carriage (X_carriage_RevG5_review.pdf, 30 Nov 2026), which replaces the CAD's X carriage
+// and Z spool on tab 3. No Z axis: the nozzle tip is fixed 139 mm under the beam (sheet 2). Its offset
+// from the carriage centre isn't dimensioned on the sheets: ~35 mm toward the front, read off the renders.
+const BEAM_BOTTOM = ZB - H;                // the X beam's underside, 27.7 mm over the rail tops
+const TIP_Z = BEAM_BOTTOM - 139;           // nozzle tip
+const NOZZLE_OFF = [0, -35];               // nozzle relative to the carriage centre (x, y), estimated
+const LEG_RANGE_DOWN = 60;                 // the legs can lower the frame 60 mm from the CAD's setting (304 -> 244)
+const ROTOR_MM3_PER_TURN = 1000;           // assumed ~1 mL of batter per pump turn (two rollers), as in the sim
+const BOTTLE_START_MM3 = 250000;           // illustration: the bottle starts each replay with 250 mL
 // G-code (0, 0): the nozzle with both axes at their front-left stops (home). config/machine.json
-// uses the same frame: workspace_mm = the clear travel, pancake_center_mm = the frame middle.
-const HOME = [CARRIAGE[0] + TRAVEL.x[0], CARRIAGE[1] + TRAVEL.y[0]];
-const SPOOL_BOTTOM = [183.9, 251.9, 87.9];  // where the Z string leaves the spool, at rest
+// uses the same frame: workspace_mm = the clear travel, pancake_center_mm = the nozzle with both
+// axes in the middle.
+const HOME = [CARRIAGE[0] + TRAVEL.x[0] + NOZZLE_OFF[0], CARRIAGE[1] + TRAVEL.y[0] + NOZZLE_OFF[1]];
 const CAD_PAN = {rim: 254, wall: 40};      // the CAD's reference pan: 10", centred under the frame, on the table
-const PAN_FLOOR = GROUND + 3;              // its cooking surface
-const NOZZLE_BODY_TOP = 70;                // schematic dispenser: tip -> top of body, mm
+const PAN_FLOOR = GROUND + 3;              // its cooking surface (tab 3 raises the pan to the nozzle instead)
+const OLD_XCAR = ["x_carriage", "z_motor", "z_shaft", "z_spool"];   // CAD parts Rev G5 replaces (hidden on tab 3)
 
 const GANTRY = ["y_carriage_left", "y_carriage_right", "x_beam", "x_motor", "x_shaft", "x_pulleys", "x_belt", "x_carriage", "z_motor", "z_shaft", "z_spool"];
 const XCAR = ["x_carriage", "z_motor", "z_shaft", "z_spool"];
@@ -281,6 +290,89 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+// ------------------------------------------------------------ Rev G5 batter carriage (drawn from its review sheets)
+// Built in carriage-local CAD mm: x along the beam, y toward the back, z up (rail tops = 0, as in the CAD),
+// origin on the X beam's centreline at the carriage centre. Part sizes, fits and the 139 mm tip drop come
+// from sheets 2-4; positions the sheets don't dimension are read off the renders. A drawing, not the CAD.
+const L3 = (x, y, z) => new THREE.Vector3(x, z, -y);
+function buildRevG5() {
+  const g = new THREE.Group();
+  const mat = (color, o = {}) => new THREE.MeshStandardMaterial({color, roughness: 0.55, ...o});
+  const red = mat(0xb8342c), blue = mat(0x2f5d9c), gold = mat(0xc98d2e), slate = mat(0x3c4550), green = mat(0x3f9a4c),
+        black = mat(0x1d1e21, {roughness: 0.4}), ring = mat(0xc27b3c), wheel = mat(0xe2e4e7, {roughness: 0.35}),
+        steel = mat(0x7f95a8, {metalness: 0.6, roughness: 0.35}), brass = mat(0xc9a45c, {metalness: 0.3, roughness: 0.4}),
+        luer = mat(0xf2f2ee, {transparent: true, opacity: 0.8}),
+        glass = mat(0xdfe9f3, {transparent: true, opacity: 0.28, roughness: 0.1, depthWrite: false}),
+        lid = mat(0xb9c4cc, {transparent: true, opacity: 0.35, roughness: 0.2, depthWrite: false});
+  const add = (o, x, y, z) => { o.position.copy(L3(x, y, z)); g.add(o); return o; };
+  const box = (x0, x1, y0, y1, z0, z1, m) =>
+    add(new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, z1 - z0, y1 - y0), m), (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  const vcyl = (x, y, z0, z1, r, m, rTop = r) =>          // vertical cylinder (or cone)
+    add(new THREE.Mesh(new THREE.CylinderGeometry(rTop, r, z1 - z0, 36), m), x, y, (z0 + z1) / 2);
+  const ycyl = (x, z, y0, y1, r, m) => {                   // cylinder on a front-back axis
+    const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, y1 - y0, 48), m); o.rotation.x = Math.PI / 2;
+    return add(o, x, (y0 + y1) / 2, z);
+  };
+  const tube = (pts, r, m) => g.add(new THREE.Mesh(
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(q => L3(...q))), 80, r, 10, false), m));
+  const top = ZB + H, slider = top + 16.8;               // beam top; slider top (0.8 mm gap + 16 mm)
+  // A slider on the beam (62 x 46 x 16); F wheel bars at its ends; Ø24 V-wheels riding in the beam's side slots
+  box(-31, 31, -23, 23, top + 0.8, slider, red);
+  for (const sx of [-1, 1]) {
+    box(sx * 31, sx * 47, -30.5, 30.5, top + 0.8, top + 15.8, red);
+    for (const sy of [-1, 1]) {
+      vcyl(sx * 39, sy * 21.7, ZB - 5.25, ZB + 5.25, 12, wheel);
+      vcyl(sx * 39, sy * 21.7, BEAM_BOTTOM - 4, top + 19, 2.5, black);        // M5 axle
+    }
+  }
+  // B cradle: front frame and rear brace around the beam, and the tray under it that carries the pump motor
+  const tray = -26, motorTop = BEAM_BOTTOM - 7.8, pz = motorTop - 21.15;  // motor top 7.8 mm under the beam (sheet 4)
+  box(-25, 25, -29, -23.5, tray, slider, blue);
+  box(-25, 25, 16.5, 21.5, tray, top - 0.5, blue);
+  box(-25, 25, -29, 21.5, tray, tray + 3.5, blue);
+  for (const sx of [-1, 1]) box(sx * 21.7, sx * 25, -23.5, 16.5, tray + 3.5, 6, blue);
+  box(-21.15, 21.15, -23.5, 16.5, motorTop - 42.3, motorTop, black);     // pump motor (NEMA 17 face)
+  // Rev J peristaltic pump, bolted straight onto the motor: body, ring, clear lid; rotor + tube inside
+  ycyl(0, pz, -43, -29, 36, black);
+  ycyl(0, pz, -50, -43, 37.5, ring);
+  ycyl(0, pz, -54, -50, 35, lid);
+  add(new THREE.Mesh(new THREE.TorusGeometry(25, 3, 10, 56), brass), 0, -47, pz);      // squeezed tube
+  const rotor = add(new THREE.Group(), 0, -47, pz);
+  rotor.add(new THREE.Mesh(new THREE.BoxGeometry(44, 12, 5), wheel));
+  for (const sx of [-1, 1]) {                                                     // two rollers
+    const r = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 7, 24), mat(0x9aa3ab, {metalness: 0.4}));
+    r.rotation.x = Math.PI / 2; r.position.x = sx * 19; rotor.add(r);
+  }
+  // D nozzle holder: on the pump's lower bolts, down and back under the pump to the Luer collar
+  const [nx, ny] = NOZZLE_OFF;
+  box(-26, 26, -58, -54, pz - 36, pz - 12, green);
+  box(-7, 7, -58, -54, -86, pz - 36, green);
+  box(-7, 7, -58, ny - 9, -86, -76, green);
+  box(nx - 11, nx + 11, ny - 9, ny + 9, -88, -74, green);                          // pinch ear (Ø11 collar)
+  vcyl(nx, ny, -97, -88, 5.5, luer);                                               // Luer hub
+  vcyl(nx, ny, TIP_Z, -97, 1.7, steel, 2.3);                                       // nozzle tip
+  // outlet: pump -> nozzle; inlet: bottle, straight down behind the slider, under the tray, up into the pump
+  tube([[12, -40, -34], [12, -40, -50], [6, -37, -68], [nx, ny, -84]], 2.5, brass);
+  tube([[0, 33, slider + 2], [0, 33, 0], [0, 31, -30], [-4, 18, -33], [-10, -15, -35], [-12, -36, -42], [-12, -40, -34]], 2.5, brass);
+  // E deck: plate, electronics box (front) with L lid, bottle seat (rear); the bottle (Ø60, 131 tall assumed)
+  const deck = slider + 4, boxTop = slider + 45;
+  box(-37.5, 37.5, -60, 66, slider, deck, gold);
+  box(-37.5, 37.5, -60, -1, deck, boxTop, gold);
+  box(-37.5, 37.5, -60, -1, boxTop, boxTop + 4, slate);
+  for (let i = 0; i < 6; i++) box(-22, 22, -48 + i * 7, -46 + i * 7, boxTop + 4, boxTop + 4.4, black);   // vents
+  const seat = new THREE.Mesh(new THREE.LatheGeometry([[30.6, 0], [33, 0], [33, 34], [30.6, 34], [30.6, 0]]
+    .map(([a, b]) => new THREE.Vector2(a, b)), 48), gold);
+  add(seat, 0, 33, deck);
+  const b0 = deck + 0.5, shoulder = b0 + 106;
+  vcyl(0, 33, b0, shoulder, 30, glass);
+  vcyl(0, 33, shoulder, shoulder + 10, 30, glass, 18);
+  vcyl(0, 33, shoulder + 10, b0 + 131, 18, glass);
+  const batter = add(new THREE.Mesh(new THREE.CylinderGeometry(28.5, 28.5, 1, 36), mat(0xd9c08c, {roughness: 0.7})), 0, 33, b0 + 2);
+  batter.userData = {r: 28.5, z0: b0 + 1.5, hMax: shoulder - b0 - 4};
+  g.userData = {rotor, batter};
+  return g;
+}
+
 class Combined {
   constructor() {
     this.root = $("#view-combined");
@@ -288,16 +380,20 @@ class Combined {
     this.data = null; this.t = 0; this.playing = false; this.speed = 10; this.pending = false;
     this.seenId = undefined; this.playedId = null; this.req = 0; this.visible = false;
     this.planKey = null; this.uiAt = 0; this.stepKey = ""; this.flashAt = -1e9; this.state = null;
+    const onCar = (x, y, z) => () => this.car ? this.car.localToWorld(L3(x, y, z)) : null;
     const labels = [
       ["Gantry (moves in Y)", [XL - 10, YB + 20, 62], "g"],
-      ["X carriage", [X / 2 + 18, YB - 23, ZB + 40], "x"],
-      ["Z spool", [184, 264, 120], "x"],
-      ["Nozzle (drawn schematically)", () => this.nozzle.visible ? this.nozzle.position.clone().setY(this.nozzle.position.y + NOZZLE_BODY_TOP) : null, "n"],
+      ["Rev G5 X carriage", onCar(37, -40, 118), "n"],
+      ["Bottle", onCar(0, 33, 205), "n"],
+      ["Pump (Rev J)", onCar(-36, -54, -1), "n"],
+      ["Nozzle (fixed, no Z)", onCar(NOZZLE_OFF[0], NOZZLE_OFF[1], TIP_Z + 4), "n"],
       ["Camera (simulated)", () => this.camGroup.children.length ? this.camPos.clone().setY(this.camPos.y + 18) : null, "n"],
       ["Pan (simulated)", () => this.panGroup.children.length ? this.panLabel : null, "n"],
+      ["Stand under the pan (assumed)", () => this.standLabel, "n"],
     ];
+    this.panFloor = PAN_FLOOR; this.standLabel = null; this.cum = null;
     this.viewer = new Viewer(this.stage, labels);       // throws without WebGL (caller handles)
-    this.viewer.frame = {y: -70, dist: 1300};           // also fit the camera mast above the frame
+    this.viewer.frame = {y: -10, dist: 1450};           // also fit the bottle and the camera mast above the frame
     this.viewer.setView("iso");
     this.viewer.onFrame = dt => this.onFrame(dt);
     bindToolbar(this.root, this.viewer);
@@ -305,6 +401,7 @@ class Combined {
     this.bindUI();
     this.viewer.load().then(() => {
       if (this.viewer.nodes.pan_reference) this.viewer.nodes.pan_reference.visible = false;   // the simulated pan replaces it
+      for (const k of OLD_XCAR) if (this.viewer.nodes[k]) this.viewer.nodes[k].visible = false;   // Rev G5 replaces them
       this.applyGhost();
     }).catch(() => {});
     PB.api("/api/learning").then(d => this.drawCharts(d)).catch(() => {});
@@ -317,25 +414,32 @@ class Combined {
     this.panGroup = new THREE.Group(); this.camGroup = new THREE.Group(); this.pathGroup = new THREE.Group();
     this.extras.add(this.panGroup, this.camGroup, this.pathGroup);
     this.panLabel = new THREE.Vector3(); this.camPos = new THREE.Vector3();
-    // schematic dispenser: nozzle cone + body, hung from the Z spool by a string (not in the CAD yet)
-    const noz = this.nozzle = new THREE.Group();
-    const tipMat = new THREE.MeshStandardMaterial({color: 0x9aa3ab, roughness: 0.4, metalness: 0.5});
-    const bodyMat = new THREE.MeshStandardMaterial({color: 0xece6d8, roughness: 0.5});
-    const cone = new THREE.Mesh(new THREE.CylinderGeometry(9, 1.6, 14, 24), tipMat); cone.position.y = 7;
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(15, 15, NOZZLE_BODY_TOP - 14, 28), bodyMat);
-    body.position.y = 14 + (NOZZLE_BODY_TOP - 14) / 2;
-    noz.add(cone, body); noz.visible = false;
-    const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6), 3));
-    this.string = new THREE.Line(sg, new THREE.LineBasicMaterial({color: 0x2b2118})); this.string.frustumCulled = false; this.string.visible = false;
+    this.car = buildRevG5();
+    this.rotor = this.car.userData.rotor; this.bottleBatter = this.car.userData.batter;
+    this.placeCarriage(0, 0, 0); this.setBottle(0);
     this.stream = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 10), new THREE.MeshStandardMaterial({color: 0xf1dcae, roughness: 0.6}));
     this.stream.visible = false;
-    this.extras.add(noz, this.string, this.stream);
+    this.extras.add(this.car, this.stream);
+  }
+  placeCarriage(dx, dy, lift) { this.car.position.copy(toThree([CARRIAGE[0] + dx, CARRIAGE[1] + dy, lift])); }
+  setBottle(usedMm3) {                                  // batter level drops as the pump moves batter out
+    const b = this.bottleBatter, area = Math.PI * b.userData.r ** 2;
+    const h = clamp((BOTTLE_START_MM3 - usedMm3) / area, 2, b.userData.hMax);
+    b.scale.y = h; b.position.y = b.userData.z0 + h / 2;
+  }
+  usedAt(t) {                                           // batter the pump has pushed since the start, mm^3
+    const f = this.data?.frames; if (!f || !this.cum) return 0;
+    const i = clamp(upper(f.t, t) - 1, 0, f.t.length - 1);
+    return this.cum[i] + (i < f.t.length - 1 ? f.qc[i] * (t - f.t[i]) : 0);
   }
 
-  // machine (G-code) mm -> CAD mm: G-code (0, 0) is the nozzle at the front-left stops
-  g2cad(x, y, z) { return [HOME[0] + x, HOME[1] + y, PAN_FLOOR + z]; }
+  // machine (G-code) mm -> CAD mm: G-code (0, 0) is the nozzle at the front-left stops; z is above the pan floor
+  g2cad(x, y, z) { return [HOME[0] + x, HOME[1] + y, this.panFloor + z]; }
   g2three(x, y, z) { return toThree(this.g2cad(x, y, z)); }
-  carriageOffset(x, y) { const [nx, ny] = this.g2cad(x, y, 0); return [nx - CARRIAGE[0], ny - CARRIAGE[1]]; }
+  carriageOffset(x, y) {                                // where the carriage centre is, from the middle of its travel
+    const [nx, ny] = this.g2cad(x, y, 0);
+    return [nx - NOZZLE_OFF[0] - CARRIAGE[0], ny - NOZZLE_OFF[1] - CARRIAGE[1]];
+  }
 
   clearGroup(g) {
     for (const o of [...g.children]) {
@@ -359,6 +463,20 @@ class Combined {
     g.position.copy(c); this.panGroup.add(g);
     this.panLabel.copy(c).add(new THREE.Vector3(0, h, Rr));             // front rim
     this.viewer.panTarget.copy(c);
+    // The nozzle can't go down to a pan on the table, so the pan sits on a stand (or burner) that
+    // brings its floor to the nozzle. Its height is an open item for the ME team.
+    const standH = c.y - GROUND;
+    this.standLabel = null;
+    if (standH > 1) {
+      const dark = new THREE.MeshStandardMaterial({color: 0x2a2c30, roughness: 0.75});
+      const top = new THREE.MeshStandardMaterial({color: 0x4b4f55, roughness: 0.5, metalness: 0.3});
+      const base = new THREE.Mesh(new THREE.BoxGeometry(236, Math.max(standH - 4, 0.5), 236), dark);
+      base.position.set(c.x, GROUND + Math.max(standH - 4, 0.5) / 2, c.z);
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(236, Math.min(4, standH), 236), top);
+      plate.position.set(c.x, c.y - Math.min(4, standH) / 2, c.z);
+      this.panGroup.add(base, plate);
+      this.standLabel = new THREE.Vector3(c.x, GROUND + standH * 0.45, c.z + 118);
+    }
   }
 
   buildCamera(cmm) {
@@ -395,7 +513,7 @@ class Combined {
       const li = clamp(upper(t0s, f.t[i]) - 1, 0, d.layers.length - 1);
       c.copy(colors[li] || colors[colors.length - 1]);
       const a = this.g2three(f.x[i], f.y[i], 0), b = this.g2three(f.x[i + 1], f.y[i + 1], 0);
-      pos.push(a.x, PAN_FLOOR + 1.4, a.z, b.x, PAN_FLOOR + 1.4, b.z);
+      pos.push(a.x, this.panFloor + 1.4, a.z, b.x, this.panFloor + 1.4, b.z);
       col.push(c.r, c.g, c.b, c.r, c.g, c.b);
       segT.push(f.t[i + 1]);
     }
@@ -429,7 +547,7 @@ class Combined {
     mesh.rotation.x = -Math.PI / 2;                     // plane +y -> machine +y (toward the back)
     // texel i is centred on origin + i * mm
     const p = this.g2three(b.origin_mm[0] - mm / 2 + W / 2, b.origin_mm[1] - mm / 2 + Hh / 2, 0);
-    mesh.position.set(p.x, PAN_FLOOR + 0.6, p.z);
+    mesh.position.set(p.x, this.panFloor + 0.6, p.z);
     this.panGroup.add(mesh);
     this.batter = mat;
   }
@@ -465,6 +583,7 @@ class Combined {
     const cat = {text: "text", shape: "shape", logo: "logo"}[d.category] || "all";
     $("#c-train").textContent = cat === "all" ? "Train 6 of each class" : `Train 6 more (${cat})`;
     $("#c-train").dataset.cls = cat;
+    this.panFloor = TIP_Z - d.cfg.z_draw_mm;           // the pan floor sits z_draw_mm under the fixed nozzle
     this.buildPan(d.pan);
     this.buildCamera(d.camera_mm);
     this.setPath(!d.batter);                            // planned: show the path, run: show the batter
@@ -472,7 +591,12 @@ class Combined {
     this.buildTimeline(d);
     this.fitCheck(d);
     this.colors = {cmd: PB.css("--muted"), out: PB.css("--accent"), line: PB.css("--line"), ink: PB.css("--ink"), head: PB.css("--danger")};
-    this.nozzle.visible = this.string.visible = !!d.frames;
+    this.cum = null;
+    if (d.frames) {                                     // batter pushed so far, for the rotor and the bottle
+      const f = d.frames, cum = new Float64Array(f.t.length);
+      for (let i = 1; i < f.t.length; i++) cum[i] = cum[i - 1] + f.qc[i - 1] * (f.t[i] - f.t[i - 1]);
+      this.cum = cum;
+    }
     $("#c-play").disabled = !d.frames;
     await this.buildBatter(d.batter, d.layers, req);
     if (req !== this.req) return;
@@ -518,17 +642,19 @@ class Combined {
     const cdx = clamp(dx, TRAVEL.x[0], TRAVEL.x[1]), cdy = clamp(dy, TRAVEL.y[0], TRAVEL.y[1]);
     const out = Math.abs(dx - cdx) > 0.5 || Math.abs(dy - cdy) > 0.5;
     this.viewer.setGantry(cdy, cdx);
-    const tip = toThree([CARRIAGE[0] + cdx, CARRIAGE[1] + cdy, PAN_FLOOR + z]);
-    this.nozzle.position.copy(tip);
-    const sp = this.string.geometry.attributes.position, s0 = toThree([SPOOL_BOTTOM[0] + cdx, SPOOL_BOTTOM[1] + cdy, SPOOL_BOTTOM[2]]);
-    sp.setXYZ(0, s0.x, s0.y, s0.z); sp.setXYZ(1, tip.x, tip.y + NOZZLE_BODY_TOP, tip.z); sp.needsUpdate = true;
-    // batter leaving the nozzle: the simulated outflow (it oozes after the pump stops), or the command when planned
+    const lift = z - d.cfg.z_draw_mm;                   // always 0 on Rev G5: the nozzle is fixed
+    this.placeCarriage(cdx, cdy, lift);
+    const tip = toThree([CARRIAGE[0] + cdx + NOZZLE_OFF[0], CARRIAGE[1] + cdy + NOZZLE_OFF[1], TIP_Z + lift]);
+    const used = this.usedAt(t);
+    this.rotor.rotation.z = -2 * Math.PI * used / ROTOR_MM3_PER_TURN;   // turns back for the suck-back
+    this.setBottle(used);
+    // batter falling from the nozzle: the simulated outflow (it keeps coming briefly after the pump stops), or the command when planned
     const flow = q ?? (z <= d.cfg.z_draw_mm + 0.05 ? Math.max(qc, 0) : 0);
-    const gap = tip.y - (PAN_FLOOR + 0.6);
+    const gap = tip.y - (this.panFloor + 0.6);
     this.stream.visible = flow > 3 && gap > 0.2;
     if (this.stream.visible) {
       const r = clamp(Math.sqrt(flow / 105) * 1.5, 0.5, 3.2);
-      this.stream.scale.set(r, gap, r); this.stream.position.set(tip.x, PAN_FLOOR + 0.6 + gap / 2, tip.z);
+      this.stream.scale.set(r, gap, r); this.stream.position.set(tip.x, this.panFloor + 0.6 + gap / 2, tip.z);
     }
     if (this.batter) this.batter.uniforms.now.value = t;
     if (this.pathDone) this.pathDone.geometry.setDrawRange(0, 2 * upper(this.segT, t));
@@ -689,7 +815,8 @@ class Combined {
     // numbers
     if (st) {
       const rows = [
-        ["Nozzle (G-code)", `X ${st.x.toFixed(1)} Y ${st.y.toFixed(1)} Z ${st.z.toFixed(1)}`],
+        ["Nozzle (G-code)", `X ${st.x.toFixed(1)} Y ${st.y.toFixed(1)}`],
+        ["Nozzle height", `${st.z.toFixed(0)} mm above the pan floor${d.cfg.z_enabled ? "" : " (fixed)"}`],
         ["Gantry Y", `${signed(st.dy)} mm from middle`, st.dy < TRAVEL.y[0] - 0.5 || st.dy > TRAVEL.y[1] + 0.5],
         ["X carriage", `${signed(st.dx)} mm from middle`, st.dx < TRAVEL.x[0] - 0.5 || st.dx > TRAVEL.x[1] + 0.5],
         ["Pump command", `${Math.round(st.qc)} mm³/s`],
@@ -769,12 +896,22 @@ class Combined {
       : ["", "The configured workspace is bigger than this frame",
          `config/machine.json says ${W} × ${Hh} mm; this frame gives about ${tw} × ${th} mm. If it homes at its front-left stops: ` +
          `workspace_mm [${tw}, ${th}], pancake_center_mm [${-TRAVEL.x[0]}, ${-TRAVEL.y[0]}], park_mm [0, ${th}].`]);
+    // the nozzle is fixed (no Z): homing and park are outside the pan, so it has to pass over the pan wall
+    const wall = d.pan.wall_height_mm, zd = cfg.z_draw_mm;
+    if (!cfg.z_enabled) items.push(zd >= wall + 5
+      ? ["ok", "The fixed nozzle clears the pan wall", `The tip is ${r(zd)} mm above the pan floor and the wall is ${r(wall)} mm, so homing and parking pass ${r(zd - wall)} mm over it.`]
+      : ["", "The fixed nozzle can't cross the pan wall", `The tip is ${r(zd)} mm above the pan floor and the wall is ${r(wall)} mm. Homing and park are outside the pan, so raise the robot (z.draw_mm) or use a shallower pan.`]);
+    const tipAbove = TIP_Z - GROUND, stand = tipAbove - zd - 3;
+    items.push(["", "The pan has to sit higher (open item)",
+      `With the CAD's legs the nozzle tip is ${r(tipAbove)} mm above the table, ${r(tipAbove - LEG_RANGE_DOWN)} mm at the lowest leg setting. ` +
+      `For ${r(zd)} mm over the pan floor, the pan needs about ${r(stand)} mm under it (${r(stand - LEG_RANGE_DOWN)} mm with the legs at their lowest), or shorter posts. It's drawn on a stand.`]);
     const [cx, cy] = cfg.pancake_center_mm, mid = this.carriageOffset(cx, cy), rim = d.pan.rim_diameter_mm;
     const panSame = Math.abs(rim - CAD_PAN.rim) < 1 && Math.abs(d.pan.wall_height_mm - CAD_PAN.wall) < 1;
     items.push(["info", "How the two models are lined up",
-      `G-code (0, 0) is the nozzle at the front-left stops (home), so the config's pan centre (${cx}, ${cy}) is ` +
-      (Math.hypot(...mid) < 1 ? "the middle of the frame, where the CAD reference pan sits. " : `${where(mid)}. `) +
-      `The dispenser isn't in the CAD yet, so the nozzle is drawn hanging under the X carriage centre. ` +
+      `The frame is the 30 Nov CAD; the Rev G5 batter carriage is drawn from its review sheets: nozzle ${r(BEAM_BOTTOM - TIP_Z)} mm under the beam, ` +
+      `about ${r(-NOZZLE_OFF[1])} mm in front of it (read off the renders). G-code (0, 0) is the nozzle at the front-left stops (home), so the config's pan centre (${cx}, ${cy}) is ` +
+      (Math.hypot(...mid) < 1 ? `the nozzle with the carriage in the middle of its travel, ${r(-NOZZLE_OFF[1])} mm in front of the frame middle. ` : `${where(mid)}. `) +
+      `Travel is still the 30 Nov CAD's; sheet 3 asks to check that the cradle clears the Y bars at the ends of X. ` +
       (panSame ? `The simulated pan is the CAD's 10″ reference pan (Ø${CAD_PAN.rim} mm, ${CAD_PAN.wall} mm tall).`
                : `The simulator uses a Ø${Math.round(rim)} mm pan; the CAD reference pan is 10″ (Ø${CAD_PAN.rim} mm).`)]);
     box.innerHTML = items.map(([cls, a, b]) => `<li class="${cls}"><strong>${PB.esc(a)}</strong>${PB.esc(b)}</li>`).join("");

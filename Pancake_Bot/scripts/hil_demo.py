@@ -4,7 +4,7 @@ batter + camera are simulated from the controller's reported positions.
   python scripts/hil_demo.py --fake                 # no hardware: GRBL emulator on a pty (25x speed)
   python scripts/hil_demo.py --port /dev/tty.usbmodem1101 --pancakes 3
       (Arduino+GRBL with motors connected; NO batter needed. Run with the
-       extruder stepper disconnected or the syringe empty.)
+       pump motor disconnected or the bottle empty.)
 """
 import argparse
 import sys
@@ -32,7 +32,8 @@ def main():
     cfg = MachineConfig.load()
     # HIL needs GRBL's real-time '?' position reports
     if cfg.gcode.dialect != "grbl":
-        cfg.gcode.dialect, cfg.gcode.extruder_axis, cfg.gcode.home_cmd = "grbl", "A", "$H"
+        cfg.gcode.dialect, cfg.gcode.home_cmd = "grbl", "$H"
+        cfg.gcode.extruder_axis = "A" if cfg.z.enabled else "Z"     # Z is the nozzle lift when there is one
     fake = None
     scale = 1.0
     if a.fake:

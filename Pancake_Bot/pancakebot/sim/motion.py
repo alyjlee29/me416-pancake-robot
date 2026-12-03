@@ -33,8 +33,9 @@ class GcodeParser:
         self.cfg = cfg
         self.ax = cfg.gcode.extruder_axis if cfg.gcode.dialect == "grbl" else "E"
         self.pos = np.zeros(3)          # x, y, dispenser
-        # nozzle height (only costs time in the sim); the head starts parked, lifted over the pan wall
-        self.z = cfg.z.clear_mm if cfg.z.enabled else 0.0
+        # nozzle height (only costs time in the sim); the head starts parked, lifted over the pan wall.
+        # Without a Z unit the nozzle is fixed at its drawing height.
+        self.z = cfg.z.clear_mm if cfg.z.enabled else cfg.z.draw_mm
         self.feed = cfg.draw_speed_mm_s
         self.rel_e = False
         g = cfg.gcode

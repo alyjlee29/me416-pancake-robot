@@ -8,10 +8,12 @@ Defaults describe the mechanical prototype (CAD state of 30 Nov 2026, shown on
 the HMI's Mechanical motion tab): a 378.8 x 430.8 mm aluminium-rail frame on
 four posts with telescoping legs (no base; rail tops 244-364 mm above the table),
 a Cartesian gantry with one Y motor on each side and the X motor riding on the
-left Y carriage, a Z spool on the X carriage that lowers the dispenser on a
-string, and a 10" pan centred under the frame. Not in the CAD yet, so still
-assumed: the hose-fed batter dispenser and nozzle, the camera mast, and the
-ESP32 running FluidNC over Wi-Fi.
+left Y carriage, and a 10" pan centred under the frame. The X carriage is the
+Rev G5 batter carriage (X_carriage_RevG5_review.pdf, 30 Nov 2026): a peristaltic
+pump fed from a bottle on the deck, and a nozzle fixed 139 mm under the beam.
+There is no Z axis: the customer sets the robot's height by hand so the nozzle
+hovers ~5-7 cm above the pan (ME team, 1 Dec 2026). Still assumed: the pump's
+numbers (lag, mL per turn), the camera mast, and the ESP32 running FluidNC over Wi-Fi.
 
 Machine coordinates (the G-code frame): origin = nozzle with both axes at their
 front-left stops (home), +X to the right, +Y toward the back.
@@ -29,32 +31,35 @@ CONFIG_PATH = ROOT / "config" / "machine.json"
 
 @dataclass
 class ExtruderConfig:
-    # "pump"    = hose-fed dispenser: pump (e.g. peristaltic) pushes batter through a hose to the nozzle
-    # "syringe" = container + plunger on the carriage (the earlier Method 2 concept)
+    # "pump" = Rev G5: peristaltic pump on the X carriage, gravity-fed from the bottle on the deck,
+    # short outlet to a Luer nozzle. No shut-off valve: the pump reverses to stop drips.
     kind: str = "pump"
     # Batter volume moved per 1.0 unit of the dispenser axis in G-code.
-    # Pump: measure it - run the pump N revolutions (or N "mm" of the A axis) into a
-    # measuring cup and divide. 1000 mm^3 = 1 mL per unit is a placeholder.
+    # Measure it: run the pump N units of its axis (gcode.extruder_axis) into a measuring cup and divide.
+    # 1000 mm^3 = 1 mL per unit is a placeholder (about one rotor turn, if the pump moves ~1 mL/rev).
     mm3_per_unit: float = 1000.0
-    capacity_mm3: float = 500000.0  # reservoir size (pump) or syringe volume
+    capacity_mm3: float = 350000.0  # bottle: Rev G5 seats a 60 mm bottle, 131 mm tall (assumed) -> < 370 mL
     prime_mm3: float = 6.0          # pushed before each stroke (fills the nozzle)
     retract_mm3: float = 25.0       # pulled back after each stroke (pump reverses) - stops drips
     retract_speed_mm3_s: float = 300.0
-    # Hose dispensers store pressurised batter (~tau x flow). Without a shut-off valve,
+    # The pump tubing stores a little pressurised batter (~tau x flow). Without a shut-off valve,
     # suck that volume back at each stroke end and push it back at the next start.
     pressure_relief: bool = True
-    # Nominal flow dynamics used by the ILC learning filter. A hose is compliant,
-    # so the prior is slow; replace with `python scripts/sysid.py --save` results.
-    tau_s: float = 0.8
-    dead_s: float = 0.15
+    # Nominal flow dynamics used by the ILC learning filter: a short outlet, plus ~0.11 s for the
+    # batter to fall 60 mm. Estimates: replace with `python scripts/sysid.py --save` results.
+    tau_s: float = 0.3
+    dead_s: float = 0.13
 
 
 @dataclass
 class ZConfig:
-    enabled: bool = True            # Z unit on the carriage (lifts the nozzle between strokes)
-    draw_mm: float = 2.0            # nozzle height above the pan surface while dispensing
-    travel_mm: float = 8.0          # height for travel moves (clears fresh batter)
-    clear_mm: float = 50.0          # height for moves to and from park: clears the 40 mm pan wall
+    # Rev G5 has no Z axis: the nozzle is fixed to the X carriage and the customer sets the
+    # robot's height by hand. Its tip then stays `draw_mm` above the pan floor for every move,
+    # which must clear the pan wall, because homing and park are outside the pan.
+    enabled: bool = False           # True: a Z unit lifts the nozzle between strokes (G-code Z moves)
+    draw_mm: float = 60.0           # nozzle height above the pan floor while dispensing (ME team: ~5-7 cm)
+    travel_mm: float = 8.0          # with a Z unit: height for travel moves (clears fresh batter)
+    clear_mm: float = 50.0          # with a Z unit: height to and from park, over the 40 mm pan wall
     speed_mm_s: float = 10.0
 
 
@@ -63,7 +68,9 @@ class GcodeConfig:
     # "grbl" = GRBL-protocol firmware: FluidNC on ESP32 (recommended), grblHAL, GRBL
     # "marlin" = Marlin (E axis)
     dialect: str = "grbl"
-    extruder_axis: str = "A"        # dispenser motor axis (A on FluidNC/GRBL; E on Marlin). Not Z: Z is the nozzle lift
+    # Pump motor axis for GRBL/FluidNC (Marlin always uses E). Z: Rev G5 has no nozzle lift, and
+    # 3-axis GRBL on an Arduino has no A. With a Z lift (z.enabled), move the pump to A.
+    extruder_axis: str = "Z"
     # Connection. Wi-Fi: host + tcp_port (FluidNC Telnet = 23). USB: port = /dev/tty.usbserial-...
     host: str = "fluidnc.local"
     tcp_port: int = 23
@@ -71,7 +78,7 @@ class GcodeConfig:
     baudrate: int = 115200
     valve_open: str = ""            # optional shut-off valve, e.g. "M62 P0" (FluidNC digital out on)
     valve_close: str = ""           # e.g. "M63 P0"
-    home_cmd: str = "$H"            # FluidNC homes the axes listed in its config.yaml (XY [+Z]); never the pump
+    home_cmd: str = "$H"            # FluidNC homes the axes listed in its config.yaml (XY, + Z if fitted); never the pump
 
 
 @dataclass
