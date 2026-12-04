@@ -265,3 +265,9 @@ def test_lock_strip_served(client):
     html = client.get("/").text
     assert all(f'id="{i}"' in html for i in ("lockStrip", "lockText", "lockBar", "stop", "toast"))
     assert 'id="estop"' not in html
+
+
+def test_design_page(client):
+    html = client.get("/").text
+    assert 'id="m-stage"' in html and 'id="m-groups"' in html and 'id="m-parts"' in html
+    assert "Mismatches and open items" not in html and "In the project folder" not in html

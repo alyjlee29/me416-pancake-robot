@@ -39,7 +39,7 @@ const BOTTLE_START_MM3 = 250000;           // illustration: the bottle starts ea
 const HOME = [CARRIAGE[0] + TRAVEL.x[0] + NOZZLE_OFF[0], CARRIAGE[1] + TRAVEL.y[0] + NOZZLE_OFF[1]];
 const CAD_PAN = {rim: 254, wall: 40};      // the CAD's reference pan: 10", centred under the frame, on the table
 const PAN_FLOOR = GROUND + 3;              // its cooking surface (the Sim page raises the pan to the nozzle instead)
-const OLD_XCAR = ["x_carriage", "z_motor", "z_shaft", "z_spool"];   // CAD parts Rev G5 replaces (hidden on the Sim page)
+const OLD_XCAR = ["x_carriage", "z_motor", "z_shaft", "z_spool"];   // CAD parts Rev G5 replaces (hidden on both pages)
 
 const GANTRY = ["y_carriage_left", "y_carriage_right", "x_beam", "x_motor", "x_shaft", "x_pulleys", "x_belt", "x_carriage", "z_motor", "z_shaft", "z_spool"];
 const XCAR = ["x_carriage", "z_motor", "z_shaft", "z_spool"];
@@ -49,7 +49,7 @@ const GROUPS = {
   "Y drive": ["y_motor_holders", "caps", "y_motors", "y_shafts", "y_pulleys"],
   "Belts": ["y_belts", "x_belt"],
   "Gantry": ["y_carriage_left", "y_carriage_right", "x_beam", "x_motor", "x_shaft", "x_pulleys"],
-  "X carriage + Z": ["x_carriage", "z_motor", "z_shaft", "z_spool"],
+  "Batter carriage": [],                  // the Rev G5 carriage is drawn, not a CAD part (initMechanics toggles it)
   "Pan": ["pan_reference"],
 };
 const PARTS = [
@@ -60,10 +60,11 @@ const PARTS = [
   ["caps", "Caps with 3693N13 idlers (front posts)", "2"], ["y_pulleys", "GT2 20T drive pulleys / idlers", "—"],
   ["y_belts", "GT2 belts", "3"], ["y_carriage_left", "Left Y carriage (mkIV) + X motor", "1"],
   ["y_carriage_right", "Right Y carriage (Mirror mkIII) + X idler", "1"], ["x_beam", "X beam, 316 mm rail", "1"],
-  ["x_carriage", "X carriage (mkII)", "1"], ["z_motor", "Z motor, NEMA 17", "1"], ["z_spool", "Z spool", "1"],
   ["pan_reference", "10 in pan, reference only", "—"],
+  // drawn parts: fixed colours (the Rev G5 materials in buildRevG5)
+  [null, "Rev G5 batter carriage", "1", "#c98d2e"], [null, "Peristaltic pump (Rev J)", "1", "#2f5d9c"], [null, "Batter bottle", "1", "#dfe9f3"],
 ];
-// labels: [text, [x,y,z] in CAD coords, moves with: s(tatic) / g(antry) / x (carriage)]
+// labels: [text, [x,y,z] in CAD coords or a function giving a world point, moves with: s(tatic) / g(antry) / x (carriage)]
 const LABELS = [
   ["Side rail 380 (×2)", [XL, 110, 0], "s"],
   ["Front rail 328", [250, H, 0], "s"],
@@ -81,9 +82,6 @@ const LABELS = [
   ["Right Y carriage + X idler", [XR + 8, YB - 10, 62], "g"],
   ["X beam 316", [95, YB - 12.7, ZB], "g"],
   ["X belt ≈810", [285, YB - 6.4, ZXB + 3], "g"],
-  ["X carriage", [X / 2 + 18, YB - 23, ZB + 40], "x"],
-  ["Z motor", [181, 205, 132], "x"],
-  ["Z spool", [184, 264, 120], "x"],
   ["10 in pan (reference)", [X / 2, Y / 2 - 127, GROUND + 40], "s"],
 ];
 const toThree = ([x, y, z]) => new THREE.Vector3(x - X / 2, z, -(y - Y / 2));
@@ -210,7 +208,7 @@ class Viewer {
         v.copy(L.p); if (L.m !== "s" && L.m !== "n") v.z -= this.dy; if (L.m === "x") v.x += this.dx;
       }
       const world = v.clone();
-      const g = L.m === "x" ? "X carriage + Z" : L.m === "g" ? "Gantry" : null;
+      const g = L.m === "x" ? "Batter carriage" : L.m === "g" ? "Gantry" : null;
       v.project(this.cam);
       const vis = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 && (!g || this.groupOn[g] !== false) && !this.occluded(L, world);
       L.el.classList.toggle("hide", !vis);
@@ -249,27 +247,42 @@ function webglFailed(stage, e) {
 // ------------------------------------------------------------ page 2: mechanical motion (the prototype)
 function initMechanics() {
   const root = $("#view-motion"), stage = $("#m-stage");
+  const car = buildRevG5(); fillBottle(car, 0);              // today's carriage replaces the CAD's X carriage + Z
+  const onCar = (x, y, z) => () => car.visible ? car.localToWorld(L3(x, y, z)) : null;
+  const labels = [...LABELS,
+    ["Rev G5 X carriage", onCar(37, -40, 118), "x"], ["Bottle", onCar(0, 33, 205), "x"],
+    ["Pump (Rev J)", onCar(-36, -54, -1), "x"], ["Nozzle (fixed, no Z)", onCar(NOZZLE_OFF[0], NOZZLE_OFF[1], TIP_Z + 4), "x"]];
   let viewer;
-  try { viewer = new Viewer(stage, LABELS); } catch (e) { webglFailed(stage, e); return null; }
+  try { viewer = new Viewer(stage, labels); } catch (e) { webglFailed(stage, e); return null; }
+  viewer.frame = {y: -10, dist: 1450};                       // fit the bottle on top of the carriage
+  viewer.setView("iso");
+  viewer.scene.add(car);
   bindToolbar(root, viewer);
+  bindFullscreen(stage);
   const out = (dv, axis) => `${dv > 0 ? "+" : ""}${dv} mm from middle ${dv < 0 ? `(toward ${axis[0]})` : dv > 0 ? `(toward ${axis[1]})` : ""}`;
   const move = () => {
     const dy = +$("#m-sy").value, dx = +$("#m-sx").value;
     viewer.setGantry(dy, dx);
+    car.position.copy(toThree([CARRIAGE[0] + dx, CARRIAGE[1] + dy, 0]));
     $("#m-oy").textContent = out(dy, ["front", "back"]);
     $("#m-ox").textContent = out(dx, ["left", "right"]);
   };
   $("#m-sy").addEventListener("input", move); $("#m-sx").addEventListener("input", move);
   for (const [g] of Object.entries(GROUPS)) {
     const b = document.createElement("button"); b.textContent = g; b.setAttribute("aria-pressed", "true");
-    b.addEventListener("click", () => { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", String(on)); viewer.setGroup(g, on); });
+    b.addEventListener("click", () => {
+      const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", String(on)); viewer.setGroup(g, on);
+      if (g === "Batter carriage") car.visible = on;
+    });
     $("#m-groups").appendChild(b);
   }
+  move();
   viewer.load().then(() => {
+    for (const k of OLD_XCAR) if (viewer.nodes[k]) viewer.nodes[k].visible = false;
     move();
     const ul = $("#m-parts");
-    for (const [k, txt, q] of PARTS) {
-      let col = "#888"; viewer.nodes[k]?.traverse(o => { if (o.isMesh) col = "#" + o.material.color.getHexString(THREE.SRGBColorSpace); });
+    for (const [k, txt, q, fixed] of PARTS) {
+      let col = fixed || "#888"; if (k) viewer.nodes[k]?.traverse(o => { if (o.isMesh) col = "#" + o.material.color.getHexString(THREE.SRGBColorSpace); });
       const li = document.createElement("li"); li.innerHTML = `<span class="sw"></span><span></span><span class="qty"></span>`;
       li.children[0].style.background = col; li.children[1].textContent = txt; li.children[2].textContent = q; ul.appendChild(li);
     }
@@ -307,6 +320,11 @@ void main() {
 // origin on the X beam's centreline at the carriage centre. Part sizes, fits and the 139 mm tip drop come
 // from sheets 2-4; positions the sheets don't dimension are read off the renders. A drawing, not the CAD.
 const L3 = (x, y, z) => new THREE.Vector3(x, z, -y);
+function fillBottle(car, usedMm3) {
+  const b = car.userData.batter, area = Math.PI * b.userData.r ** 2;
+  const h = clamp((BOTTLE_START_MM3 - usedMm3) / area, 2, b.userData.hMax);
+  b.scale.y = h; b.position.y = b.userData.z0 + h / 2;
+}
 function buildRevG5() {
   const g = new THREE.Group();
   const mat = (color, o = {}) => new THREE.MeshStandardMaterial({color, roughness: 0.55, ...o});
@@ -423,11 +441,7 @@ class Combined {
     this.extras.add(this.car, this.stream);
   }
   placeCarriage(dx, dy, lift) { this.car.position.copy(toThree([CARRIAGE[0] + dx, CARRIAGE[1] + dy, lift])); }
-  setBottle(usedMm3) {                                  // batter level drops as the pump moves batter out
-    const b = this.bottleBatter, area = Math.PI * b.userData.r ** 2;
-    const h = clamp((BOTTLE_START_MM3 - usedMm3) / area, 2, b.userData.hMax);
-    b.scale.y = h; b.position.y = b.userData.z0 + h / 2;
-  }
+  setBottle(usedMm3) { fillBottle(this.car, usedMm3); }   // batter level drops as the pump moves batter out
   usedAt(t) {                                           // batter the pump has pushed since the start, mm^3
     const f = this.data?.frames; if (!f || !this.cum) return 0;
     const i = clamp(upper(f.t, t) - 1, 0, f.t.length - 1);

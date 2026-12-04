@@ -213,19 +213,11 @@
 </section>
 
 <section id="page-design" class="page" role="tabpanel" hidden>
-<!-- ============================================================ 2. MECHANICAL MOTION (CAD prototype) -->
-<div class="mview" id="view-motion">
-  <div class="mhead">
-    <div>
-      <h1>Pancake Motion Prototype</h1>
-      <p class="sub">The whole X/Y/Z motion system as built so far: frame, legs, motors, belts, carriages and the Z spool.</p>
-    </div>
-    <span class="stamp">State of 30 Nov 2026 · all dimensions mm</span>
-  </div>
-  <div class="mgrid">
-    <div class="mcol">
+  <div class="phead"><div><h1>Design</h1><p>The whole robot in 3D. Drag to orbit, scroll to zoom, and slide the axes to see how it moves.</p></div></div>
+  <div class="dgrid" id="view-motion">
+    <section class="card robot">
       <div class="stage" id="m-stage">
-        <canvas aria-label="3D model of the pancake machine motion system"></canvas>
+        <canvas aria-label="3D model of the whole robot"></canvas>
         <div class="labels"></div>
         <div class="loading">Loading model…</div>
         <div class="toolbar">
@@ -234,68 +226,31 @@
           <button data-cam="front" aria-pressed="false">Front</button>
           <button data-cam="side" aria-pressed="false">Side</button>
           <button data-cam="top" aria-pressed="false">Top</button>
+          <span class="gap"></span>
           <button class="t-labels" aria-pressed="true">Labels</button>
         </div>
+        <button class="t-fs" title="Full screen" aria-label="Full screen" aria-pressed="false">⤢</button>
       </div>
-      <div class="moves">
-        <label for="m-sy"><strong>Move gantry along Y (front ↔ back)</strong><input type="range" id="m-sy" min="-145" max="145" step="1" value="0"><output id="m-oy">0 mm from middle</output></label>
-        <label for="m-sx"><strong>Move X carriage along X (left ↔ right)</strong><input type="range" id="m-sx" min="-105" max="120" step="1" value="0"><output id="m-ox">0 mm from middle</output></label>
-        <div class="showgroups"><strong>Show</strong><div class="groups" id="m-groups"></div></div>
+      <div class="sliders">
+        <label for="m-sy">Move gantry along Y (front ↔ back)<input type="range" id="m-sy" min="-145" max="145" step="1" value="0"><output id="m-oy">0 mm from middle</output></label>
+        <label for="m-sx">Move carriage along X (left ↔ right)<input type="range" id="m-sx" min="-105" max="120" step="1" value="0"><output id="m-ox">0 mm from middle</output></label>
       </div>
-    </div>
-
-    <aside class="mrail">
+    </section>
+    <aside class="rail">
+      <section class="card"><h2>Show</h2><div class="groups" id="m-groups"></div></section>
+      <section class="card"><h2>Parts</h2><ul class="parts" id="m-parts"></ul></section>
       <section class="card">
-        <p class="eyebrow">Key numbers</p>
-        <h2>As modelled</h2>
+        <h2>Key numbers <small>mm</small></h2>
         <dl class="kv">
           <dt>Frame outside</dt><dd>378.8 × 430.8</dd>
-          <dt>Rails</dt><dd>2 × 380 (Y), 2 × 328</dd>
-          <dt>Posts</dt><dd>4 × 236.5, flush tops</dd>
-          <dt>Rail tops above table</dt><dd>304 (range 244–364)</dd>
-          <dt>Leg pin shown in</dt><dd>post 25 / tube 85</dd>
-          <dt>X beam</dt><dd>316.2</dd>
-          <dt>Y belt / X belt height</dt><dd>+20.75 / +75 over rails</dd>
           <dt>Clear travel (Y × X)</dt><dd>≈ 290 × 225</dd>
-          <dt>Belts</dt><dd>Y ≈ 1000 × 2, X ≈ 810</dd>
+          <dt>Rail tops above table</dt><dd>304 (244–364)</dd>
+          <dt>Nozzle above pan</dt><dd>60, fixed</dd>
+          <dt>Belts</dt><dd>GT2, Y ≈ 1000 × 2, X ≈ 810</dd>
         </dl>
-      </section>
-
-      <section class="card">
-        <p class="eyebrow">Needs attention</p>
-        <h2>Mismatches and open items</h2>
-        <ul class="issues">
-          <li><strong>Front idler Caps have nothing to grip</strong>The Cap's 7 mm recess was made to fit over a post sticking up 7 mm. With flush rails it now just sits on the post top and rails, and its set screw has no post to bite. The idler screw anchoring is still open.</li>
-          <li><strong>Y motor holder not updated for flush rails</strong>The holder still hangs from the post top, so the motor face is now 5 mm below the rail tops. The belt height is set by the carriages, so the drive pulley must sit about 14 mm above the motor face. The 24 mm shaft still reaches about 10 mm into the pulley, enough for the set screw. No clash found.</li>
-          <li><strong>Lowest leg setting is tight</strong>At the lowest setting the tube top is only about 1 mm under the gussets. Trim 5 mm off the tube tops or skip the lowest hole pair.</li>
-          <li><strong>7 mm height gauge no longer needed</strong>Rails now line up flush with the post tops, so a straight edge across the top sets the height.</li>
-          <li><strong>Replaced by Rev G5</strong>The batter X carriage (X_carriage_RevG5_review.pdf) replaces this X carriage and the Z spool: pump and bottle on the carriage, nozzle fixed 139 mm under the beam, no Z. Tab 3 draws it.</li>
-          <li><strong>Not modelled yet</strong>Limit switches, electronics and wiring. The Z motor is drawn as a 39 mm NEMA 17 because its model isn't fixed.</li>
-          <li class="ok"><strong>Collision check passed</strong>No part clashes in this position. Travel numbers come from sliding the moving parts in 5 mm steps until they touch something.</li>
-        </ul>
-      </section>
-
-      <section class="card">
-        <p class="eyebrow">Parts in the model</p>
-        <h2>Colour key</h2>
-        <ul class="parts" id="m-parts"></ul>
-      </section>
-
-      <section class="card">
-        <p class="eyebrow">Files</p>
-        <h2>In the project folder</h2>
-        <ul class="files">
-          <li>xy-gantry/prototype_nov30/prototype_nov30.3mf (coloured, one object per part group)</li>
-          <li>…/prototype_nov30.glb (copy used here: pancakebot/hmi/static/models/)</li>
-          <li>…/prototype_nov30_all_in_one.stl</li>
-          <li>…/parts/*.stl (each group in assembly position)</li>
-          <li>…/renders/*.png</li>
-          <li>…/proto_asm.py, export.py (rebuild the model)</li>
-        </ul>
       </section>
     </aside>
   </div>
-</div>
 </section>
 
 <script src="/static/app.js"></script>
