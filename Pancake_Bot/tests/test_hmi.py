@@ -243,3 +243,10 @@ def test_page_files_are_revalidated(client):
     """After a code update the browser must not run a cached old app.js/motion.js against the new page."""
     for path in ("/", "/static/app.js", "/static/motion.js", "/static/style.css"):
         assert "no-cache" in client.get(path).headers.get("cache-control", ""), path
+
+
+def test_home_page(client):
+    html = client.get("/").text
+    assert 'id="team"' in html and 'id="homeTitle"' in html and "/static/home.js" in html
+    assert "© 2026 Pancake Decorator" in html
+    assert client.get("/static/home.js").status_code == 200
