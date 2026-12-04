@@ -65,7 +65,42 @@
 
 <div id="staleBanner" class="banner hidden">The Pancake Bot code changed after this server started, so some buttons won't work yet.
   Restart the server (Ctrl+C in its terminal, then <code>.venv/bin/python -m pancakebot.hmi</code>) and reload this page.</div>
-<section id="page-about" class="page" role="tabpanel" hidden></section>
+<section id="page-about" class="page" role="tabpanel" hidden>
+  <div class="hero">
+    <div>
+      <h1>A robot that decorates pancakes</h1>
+      <p>Pancake Decorator pipes batter onto a hot pan to draw words, shapes, logos or your own sketch, then cooks the base over it. A camera checks every pancake, and the robot learns from each one, so the next comes out closer to the design.</p>
+      <p class="muted">Our ME 416 final project. Pancakes first; the same idea works for decorating other confections.</p>
+    </div>
+    <div class="shot"><img src="/static/img/robot.png" alt="The Pancake Decorator robot in 3D: an aluminium frame on four legs with a gantry carrying the batter bottle, pump and nozzle over a pan" width="1200" height="680"></div>
+  </div>
+
+  <h2 class="sec">How it works</h2>
+  <div class="how">
+    <div class="card"><b>1</b><h3>Design</h3><p>Describe it in words, type text, pick shapes, upload a logo or draw.</p></div>
+    <div class="card"><b>2</b><h3>Plan</h3><p>The design becomes toolpaths: dark details first, the base last.</p></div>
+    <div class="card"><b>3</b><h3>Pour</h3><p>The gantry moves a fixed nozzle while a pump pushes batter from the bottle.</p></div>
+    <div class="card"><b>4</b><h3>Check &amp; learn</h3><p>The camera compares the pancake to the design and corrects the next one.</p></div>
+  </div>
+
+  <div class="use">
+    <section class="card">
+      <h2 class="sec">Using the simulation</h2>
+      <ol>
+        <li>Open <b>Sim</b>. It runs on a simulated robot unless a real one is connected.</li>
+        <li>Make a design in the <b>Design</b> panel. The preview shows what will be poured.</li>
+        <li>Press <b>Make it!</b> and watch the robot pour it in 3D. Other tabs lock until it's done; <b>STOP</b> halts it at any time.</li>
+        <li>Check <b>Camera check</b> and <b>Results</b> to see how close it came.</li>
+        <li>Press <b>Train</b> to make several pancakes in a row and watch accuracy and precision improve.</li>
+      </ol>
+    </section>
+    <section class="card">
+      <h2 class="sec">Want to see the hardware?</h2>
+      <p>The <a href="#design" data-go="design">Design</a> tab has the full robot in 3D, with every part labelled and both axes you can slide.</p>
+      <div class="specs"><span>Arduino Uno + CNC Shield</span><span>GRBL 1.1</span><span>USB webcam</span><span>Peristaltic pump</span><span>≈ 290 × 225 mm travel</span><span>80–200 mm pancakes</span></div>
+    </section>
+  </div>
+</section>
 
 <section id="page-sim" class="page" role="tabpanel" hidden>
   <div class="phead">

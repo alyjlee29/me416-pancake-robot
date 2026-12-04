@@ -271,3 +271,10 @@ def test_design_page(client):
     html = client.get("/").text
     assert 'id="m-stage"' in html and 'id="m-groups"' in html and 'id="m-parts"' in html
     assert "Mismatches and open items" not in html and "In the project folder" not in html
+
+
+def test_about_page(client):
+    html = client.get("/").text
+    assert "How it works" in html and "Using the simulation" in html and "/static/img/robot.png" in html
+    r = client.get("/static/img/robot.png")
+    assert r.status_code == 200 and r.content[:4] == b"\x89PNG"

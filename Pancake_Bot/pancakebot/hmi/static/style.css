@@ -272,3 +272,25 @@ label.size input { flex: 1; }
 #m-parts { max-height: 300px; overflow: auto; }
 @media (max-width: 980px) { .dgrid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 560px) { .sliders { grid-template-columns: 1fr; } }
+
+/* ------------------------------------------------------------ About page */
+#page-about { max-width: 1240px; }
+.hero { display: grid; grid-template-columns: 1.3fr 1fr; gap: 28px; align-items: center; margin: 10px 0 26px; }
+.hero h1 { font: italic 700 36px/1.15 var(--serif); margin: 0 0 10px; }
+.hero p { font-size: 16px; margin: 0 0 10px; max-width: 62ch; }
+.hero .muted { color: var(--muted); font-size: 14px; }
+.hero .shot { border-radius: var(--r-card); overflow: hidden; border: 1px solid var(--line); background: var(--stage); }
+.hero .shot img { width: 100%; height: auto; display: block; }
+h2.sec, .page .card h2.sec { font: italic 700 22px var(--serif); margin: 0 0 12px; }
+.how { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 26px; }
+.how b { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 13px; margin-bottom: 8px; }
+.how h3 { margin: 0 0 4px; font-size: 15px; }
+.how p { margin: 0; color: var(--muted); font-size: 13.5px; }
+.use { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; align-items: start; }
+.use ol { margin: 0; padding-left: 20px; } .use li { margin-bottom: 8px; } .use li b { color: var(--accent); }
+.use p { margin: 0 0 14px; }
+.use a { color: var(--accent); font-weight: 600; }
+.specs { display: flex; flex-wrap: wrap; gap: 8px; }
+.specs span { background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 13px; }
+@media (max-width: 900px) { .hero, .use { grid-template-columns: minmax(0, 1fr); } .how { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 520px) { .how { grid-template-columns: minmax(0, 1fr); } .hero h1 { font-size: 30px; } }
