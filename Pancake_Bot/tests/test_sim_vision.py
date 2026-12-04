@@ -1,5 +1,6 @@
 import cv2
 import numpy as np
+import pytest
 
 from pancakebot.config import MachineConfig
 from pancakebot.design.compose import compose
@@ -125,3 +126,14 @@ def test_valve_stops_flow(cfg):
     q_none = extruder_flow(t, e, tr, 1000.0)
     after = t > 2.0 + tr.valve_delay_s + 0.02
     assert q_valve[after].sum() == 0 and q_none[after].sum() > 0
+
+
+def test_line_error_is_mean_abs_lateral():
+    from pancakebot.vision.metrics import StrokeMeasurement, TrialMeasurement, finalize
+    z = np.zeros(4)
+    sm = StrokeMeasurement("text", "line", "", 20.0, 3.5, np.zeros((4, 2)), np.zeros((4, 2)), z + 3.5,
+                           np.array([0.5, -1.0, np.nan, 3.0]), np.array([True, True, True, False]), z)
+    m = finalize(TrialMeasurement(strokes=[sm]))
+    assert m.line_err_mm == pytest.approx(0.75)          # NaN and invalid samples skipped
+    assert m.summary()["line_err_mm"] == 0.75
+    assert finalize(TrialMeasurement()).line_err_mm is None

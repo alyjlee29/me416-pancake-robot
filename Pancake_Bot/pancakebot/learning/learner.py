@@ -193,7 +193,9 @@ class Learner:
                                  "iou": meas.detail_iou, "design": design_title, "mode": mode})
             c["history"] = c["history"][-300:]
         self.data["machine"]["history"].append({"t": stamp, "offset_meas": None if meas.offset_mm is None
-                                                else np.round(meas.offset_mm, 3).tolist()})
+                                                else np.round(meas.offset_mm, 3).tolist(),
+                                                "score": meas.score, "line_err_mm": meas.line_err_mm,
+                                                "width_err": meas.width_rel_rmse})
         self.data["machine"]["history"] = self.data["machine"]["history"][-300:]
         self.save()
         return report

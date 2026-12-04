@@ -453,6 +453,9 @@ def create_app(cfg: MachineConfig | None = None, allowed_hosts=()) -> FastAPI:
                                             for h in v["history"]]}
                             for c, v in d["classes"].items()},
                 "offset_mm": d["machine"]["offset_mm"], "features": list(F.FEATURES),
+                # one entry per pancake, for the Results tiles (older entries have no metrics)
+                "trials": [{"score": h.get("score"), "line_err_mm": h.get("line_err_mm"), "width_err": h.get("width_err")}
+                           for h in d["machine"]["history"][-50:]],
                 "repeat_designs": len({k.split(":")[0] for k in d["repeat"]})}
 
 

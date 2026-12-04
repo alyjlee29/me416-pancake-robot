@@ -1,3 +1,4 @@
+import json
 import time
 
 import pytest
@@ -208,3 +209,23 @@ def test_motion_from_the_real_robot_falls_back_to_the_plan(cfg):
     m = run_motion(Robot(), plan(d, cfg, Learner(path=None)), cfg)
     assert m["source"] == "run_planned" and m["machine"] == "hardware"
     assert m["batter"] is None and m["frames"]["q"] is None and len(m["frames"]["t"]) > 10
+
+
+def test_results_metrics(client):
+    client.post("/api/run", json={"spec": {"text_lines": ["HI"], "diameter_mm": 100}, "mode": "class"})
+    wait_idle(client)
+    last = client.get("/api/status").json()["last"]
+    assert 0 < last["line_err_mm"] < 5
+    t = client.get("/api/learning").json()["trials"]
+    assert len(t) == 1 and t[0]["line_err_mm"] == pytest.approx(last["line_err_mm"], abs=1e-3)
+    assert t[0]["score"] == pytest.approx(last["score"], abs=0.1) and t[0]["width_err"] is not None
+
+
+def test_learning_reads_old_history(tmp_path, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr(server, "DATA_DIR", tmp_path)
+    (tmp_path / "learned").mkdir()
+    (tmp_path / "learned" / "params_sim.json").write_text(json.dumps(
+        {"machine": {"offset_mm": [0, 0], "history": [{"t": 0, "offset_meas": None}]}}))
+    c = TestClient(server.create_app(), base_url="http://127.0.0.1:8000")
+    assert c.get("/api/learning").json()["trials"] == [{"score": None, "line_err_mm": None, "width_err": None}]
