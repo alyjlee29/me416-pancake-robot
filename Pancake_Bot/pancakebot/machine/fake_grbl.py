@@ -39,9 +39,10 @@ BANNER = "\r\nGrbl 1.1h ['$' for help]\r\n"
 
 class FakeGrbl:
     def __init__(self, cfg: MachineConfig, speedup: float = 1.0, network: bool = False,
-                 must_home: bool = True, soft_limits: bool = True, build_options: str = "VZ",
+                 must_home: bool = True, soft_limits: bool = True, build_options: str | None = "VZ",
                  settings: dict | None = None, tcp_port: int = 0):
-        """build_options: GRBL's `$I` [OPT:] letters ("VZ" = the Pancake Bot build, "V" = stock GRBL).
+        """build_options: GRBL's `$I` [OPT:] letters ("VZ" = the Pancake Bot build, "V" = stock GRBL,
+        None = GRBL 0.9, which prints no [OPT:] line).
         settings: the Arduino's EEPROM ($N -> value); default = what scripts/grbl_settings.py writes."""
         if cfg.gcode.dialect != "grbl":
             raise ValueError("FakeGrbl needs cfg.gcode.dialect == 'grbl'")
@@ -259,7 +260,10 @@ class FakeGrbl:
             self._write("ok\r\n")
             return
         elif u == "$I":                  # build info: version and compile-time options
-            self._write(f"[VER:1.1h.20190825:]\r\n[OPT:{self.build_options},15,128]\r\nok\r\n")
+            if self.build_options is None:                          # GRBL 0.9: no [OPT:] line
+                self._write("[0.9j.20160303:]\r\nok\r\n")
+            else:
+                self._write(f"[VER:1.1h.20190825:]\r\n[OPT:{self.build_options},15,128]\r\nok\r\n")
             return
         elif u == "$$":                  # settings, as stored in EEPROM
             self._write("".join(f"${n}={grbl.fmt(n, v)}\r\n" for n, v in sorted(self.settings.items())) + "ok\r\n")
@@ -267,7 +271,13 @@ class FakeGrbl:
         elif u.startswith("$"):
             kv = grbl.parse_setting(u)
             if kv:
-                self.settings[kv[0]] = kv[1]
+                n, v = kv
+                if n == 20 and int(v) and not int(self.settings.get(22, 0)):
+                    self._write("error:10\r\n")                     # soft limits need homing on
+                    return
+                self.settings[n] = v
+                if n == 22 and not int(v):
+                    self.settings[20] = 0.0                         # homing off forces soft limits off
             self._write("ok\r\n")
             return
         if self.alarm:

@@ -78,6 +78,24 @@ def test_connecting_warns_when_the_arduino_settings_differ(client):
         f.close()
 
 
+def test_reconnecting_releases_the_port_first(client):
+    """The emulator, like a COM port on Windows, serves one connection at a time: connecting
+    again to the same port (Connect twice, or Robot -> HIL) must close the old one first."""
+    from pancakebot.config import MachineConfig
+    from pancakebot.machine.fake_grbl import FakeGrbl
+    f = FakeGrbl(MachineConfig.load(), network=True).start()
+    try:
+        for _ in range(2):
+            r = client.post("/api/machine", json={"kind": "hil", "address": f.port})
+            assert r.status_code == 200, r.text
+        f.close()                                             # unplugged: reconnecting fails
+        assert client.post("/api/machine", json={"kind": "hil", "address": f.port}).status_code == 400
+        assert client.get("/api/info").json()["machine"]["kind"] == "sim"
+    finally:
+        client.post("/api/machine", json={"kind": "sim"})
+        f.close()
+
+
 def test_clear_griddle(client):
     client.post("/api/run", json={"spec": {"text_lines": ["HI"], "diameter_mm": 100}, "mode": "off"})
     wait_idle(client)

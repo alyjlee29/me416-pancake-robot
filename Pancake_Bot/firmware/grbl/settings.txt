@@ -14,9 +14,9 @@ $10=1           ; status report: machine position
 $11=0.050       ; junction deviation, mm: corners like the simulator
 $12=0.002       ; arc tolerance, mm
 $13=0           ; report in inches: 0 = mm
+$22=1           ; homing: X and Y; locked after power-up until homed
 $20=1           ; soft limits: refuse moves outside the travel (needs homing)
 $21=0           ; hard limits: the switches only home (motor noise on their wires trips false alarms)
-$22=1           ; homing: X and Y; locked after power-up until homed
 $23=7           ; homing direction invert: X, Y home toward the front-left; the pump's bit keeps its soft limit positive
 $24=200.000     ; homing feed, mm/min
 $25=2000.000    ; homing seek, mm/min

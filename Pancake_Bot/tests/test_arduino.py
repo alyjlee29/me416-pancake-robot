@@ -53,6 +53,26 @@ def test_a_stock_grbl_build_is_refused_before_it_can_home(grbl_cfg):
         f.close()
 
 
+def test_an_unknown_build_is_refused_before_it_can_home(grbl_cfg):
+    """GRBL 0.9 prints no [OPT:] line and homes Z (the pump) first: fail closed."""
+    f = FakeGrbl(grbl_cfg, network=True, build_options=None).start()
+    try:
+        with pytest.raises(SerialError, match="didn't report its build options"):
+            _connect(f, grbl_cfg)
+        assert "$H" not in [s.upper() for s in f.received]
+        grbl_cfg.gcode.home_cmd = ""
+        _connect(f, grbl_cfg).close()
+    finally:
+        f.close()
+
+
+def _settings_script():
+    spec = importlib.util.spec_from_file_location("grbl_settings", ROOT / "scripts" / "grbl_settings.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    return script
+
+
 def test_settings_that_differ_from_machine_json_are_reported_then_written(grbl_cfg):
     eeprom = {s.num: s.value for s in grbl.settings(grbl_cfg)}
     eeprom[130] = 200.0                          # GRBL's default X travel: soft limits would stop a pancake
@@ -61,10 +81,22 @@ def test_settings_that_differ_from_machine_json_are_reported_then_written(grbl_c
         m = _connect(f, grbl_cfg)
         w = m.status()["warning"]
         assert "$130 (X travel) is 200.000, not 225.000" in w and "grbl_settings.py --apply" in w
-        spec = importlib.util.spec_from_file_location("grbl_settings", ROOT / "scripts" / "grbl_settings.py")
-        script = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(script)
-        assert script.apply(m, grbl_cfg) == [] and f.settings[130] == 225.0
+        assert _settings_script().apply(m, grbl_cfg) == [] and f.settings[130] == 225.0
+        m.close()
+    finally:
+        f.close()
+
+
+def test_settings_apply_to_a_freshly_flashed_grbl(grbl_cfg):
+    """A fresh GRBL has homing off ($22=0) and refuses soft limits ($20=1) until it is on."""
+    eeprom = {s.num: s.value for s in grbl.settings(grbl_cfg)}
+    eeprom[20] = eeprom[22] = 0.0
+    f = FakeGrbl(grbl_cfg, network=True, settings=eeprom).start()
+    try:
+        m = _connect(f, grbl_cfg)
+        with pytest.raises(SerialError, match="error:10"):
+            m.send("$20=1")
+        assert _settings_script().apply(m, grbl_cfg) == [] and f.settings[20] == f.settings[22] == 1
         m.close()
     finally:
         f.close()

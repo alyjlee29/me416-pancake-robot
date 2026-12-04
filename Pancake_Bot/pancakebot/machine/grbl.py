@@ -38,6 +38,9 @@ ORIGIN_BUILD_OPTION = "Z"
 STOCK_BUILD = ("the Arduino runs a stock build of GRBL. Its homing would run the batter pump (the pump is on Z) "
                "and put the work area outside its limits. Flash GRBL again with the two edits in "
                "firmware/grbl/README.md, or set gcode.home_cmd to \"\" while no limit switches are fitted")
+UNKNOWN_BUILD = ("the Arduino's firmware didn't report its build options ($I), so it isn't GRBL 1.1 built for this "
+                 "robot, and its homing could run the batter pump. Flash GRBL 1.1h with the two edits in "
+                 "firmware/grbl/README.md, or set gcode.home_cmd to \"\" while no limit switches are fitted")
 
 
 @dataclass(frozen=True)
@@ -90,10 +93,11 @@ def settings(cfg: MachineConfig) -> list[Setting]:
         Setting(11, JUNCTION_DEVIATION_MM, "junction deviation", "mm", "corners like the simulator"),
         Setting(12, 0.002, "arc tolerance", "mm"),
         Setting(13, 0, "report in inches", note="0 = mm"),
-        Setting(20, int(switches), "soft limits", note="refuse moves outside the travel (needs homing)"),
-        Setting(21, 0, "hard limits", note="the switches only home (motor noise on their wires trips false alarms)"),
+        # $22 before $20: GRBL refuses soft limits (error:10) while homing is off, as on a fresh flash.
         Setting(22, int(switches), "homing", note="X and Y; locked after power-up until homed"
                 if switches else "0 while no limit switches are fitted (gcode.home_cmd is empty)"),
+        Setting(20, int(switches), "soft limits", note="refuse moves outside the travel (needs homing)"),
+        Setting(21, 0, "hard limits", note="the switches only home (motor noise on their wires trips false alarms)"),
         Setting(23, 7, "homing direction invert",
                 note="X, Y home toward the front-left; the pump's bit keeps its soft limit positive"),
         Setting(24, 200.0, "homing feed", "mm/min"),

@@ -10,7 +10,7 @@ How the motors, switches and buttons are wired is still **TODO** (section 2).
 
 Stock GRBL won't work on this robot. It homes Z first, and here Z is the batter pump, so homing would pump
 batter until it gave up. It also puts the whole travel below zero, which the app's G-code doesn't expect.
-The app checks the build when it connects and won't home a stock GRBL.
+The app checks the build when it connects and won't home a stock GRBL. It can only see edit 2, so make both.
 
 1. Download GRBL 1.1h from <https://github.com/gnea/grbl/releases> (*Source code (zip)*) and unzip it.
 2. In the Arduino IDE: *Sketch → Include Library → Add .ZIP Library…* and pick the `grbl` folder **inside**

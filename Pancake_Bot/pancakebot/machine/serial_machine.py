@@ -177,10 +177,13 @@ class SerialMachine(Machine):
 
     def _check_grbl(self):
         """GRBL must be the Pancake Bot build before it homes, and its settings should match machine.json."""
+        self.firmware, self.build_options = "", None
         self.send("$I", timeout=5)                   # [VER:1.1h.20190825:] [OPT:VZ,15,128] ok
-        if (self.cfg.gcode.home_cmd and self.build_options is not None
-                and grbl.ORIGIN_BUILD_OPTION not in self.build_options):
-            raise SerialError(grbl.STOCK_BUILD)
+        if self.cfg.gcode.home_cmd:                  # fail closed: only home a build known to be safe
+            if self.build_options is None:
+                raise SerialError(grbl.UNKNOWN_BUILD)
+            if grbl.ORIGIN_BUILD_OPTION not in self.build_options:
+                raise SerialError(grbl.STOCK_BUILD)
         self.grbl_settings = {}
         self.send("$$", timeout=5)                   # $0=10 ... $132=100000.000 ok
         self.warnings = []

@@ -137,12 +137,21 @@ class State:
             address = (address or cfg.gcode.port or find_arduino()).strip()
             if not address:
                 raise ValueError("pick the Arduino's USB port (e.g. /dev/cu.usbmodem1101 on a Mac, COM3 on Windows)")
+            if isinstance(self.machine, SerialMachine):
+                # One connection per serial port: Windows refuses a second, and on Mac/Linux two readers
+                # would split GRBL's replies. Let go of it first; if connecting fails, simulation is left.
+                self._use(SimMachine(cfg, PlantTruth.preset(plant)))
             if kind == "hil":
                 from ..machine.hil import HILMachine
                 new = HILMachine(cfg, port=address, truth=PlantTruth.preset(plant))
             else:
                 new = SerialMachine(cfg, port=address)
             new.connect()
+        self._use(new)
+
+    def _use(self, new):
+        """Make `new` the connected machine, closing the old one."""
+        cfg = self.cfg
         if self.machine is not None:
             try:
                 self.machine.close()
@@ -392,7 +401,7 @@ def create_app(cfg: MachineConfig | None = None, allowed_hosts=()) -> FastAPI:
             raise HTTPException(409, "machine is busy")
         try:
             st.set_machine(req.kind, req.address, req.plant)
-        except Exception as e:                  # keep whatever was connected before
+        except Exception as e:                  # the old machine stays, or simulation if its port was released
             raise HTTPException(400, f"could not connect ({req.kind}): {e}")
         st.event({"stage": "machine", "kind": req.kind})
         return st.machine.status()
