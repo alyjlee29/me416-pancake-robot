@@ -28,10 +28,11 @@ const spec = {text_lines: [], icons: [], image_id: null, logo_filled: true, logo
 // URL hash, so reloads, links and the Back button work; old tab links still land on the right page.
 const PAGES = {home: "page-home", about: "page-about", sim: "page-sim", design: "page-design"};
 const LEGACY = {learning: "sim", combined: "sim", mechanics: "design"};
-let page = "home";
+let page = "home", locked = false;                         // locked: a job is running, only Sim may show
 function showPage(name) {
   name = LEGACY[name] || name;
   if (!PAGES[name]) name = "home";
+  if (locked) name = "sim";                                // the robot is commanded from Sim only
   page = name;
   for (const [k, id] of Object.entries(PAGES)) $("#" + id).hidden = k !== name;
   $("#banner").hidden = name === "home";
@@ -39,7 +40,7 @@ function showPage(name) {
   if (location.hash.slice(1) !== name && (location.hash || name !== "home")) history.replaceState(null, "", "#" + name);
   document.dispatchEvent(new CustomEvent("pb:page", {detail: name}));
 }
-const go = name => { if (name === page) return; location.hash = name; };     // hashchange -> showPage
+const go = name => { if (name === page || locked) return; location.hash = name; };     // hashchange -> showPage
 $$("#pageTabs button").forEach(b => b.onclick = () => go(b.dataset.page));
 document.addEventListener("click", e => { const g = e.target.closest("[data-go]"); if (g) { e.preventDefault(); go(g.dataset.go); } });
 window.addEventListener("hashchange", () => showPage(location.hash.slice(1)));
@@ -167,7 +168,59 @@ async function make(mode = $("#mode").value) {
   catch (e) { alert(e.message); return false; }
 }
 $("#make").onclick = () => make();
-$("#estop").onclick = () => api("/api/stop", {});
+$("#stop").onclick = () => api("/api/stop", {}).catch(e => showToast(e.message));
+
+// ------------------------------------------------------------ lock strip and messages
+// What the running job is, from the newest start event, and how far along it is (null: unknown).
+function jobLabel(events) {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i], after = events.slice(i + 1);
+    if (e.stage === "start") {
+      const plan = after.filter(x => x.stage === "planned").pop(), draw = after.filter(x => x.stage === "drawing").pop();
+      const n = plan?.layers, done = after.filter(x => x.stage === "measured").length;
+      return {text: `Making “${e.title || "pancake"}”` + (n && draw ? ` · layer ${draw.layer + 1} of ${n}` : ""), frac: n ? done / n : null};
+    }
+    if (e.stage === "train_start") {
+      const n = e.trials, k = after.filter(x => x.stage === "train").length;
+      return {text: `Training ${n} ${e.cls} pancake${n === 1 ? "" : "s"}` + (k < n ? ` · ${k + 1} of ${n}` : ""), frac: n ? k / n : null};
+    }
+    if (e.stage === "calibrating") return {text: "Calibrating camera", frac: null};
+  }
+  return {text: "Working…", frac: null};
+}
+function setLock(on, events) {
+  if (on !== locked) {
+    locked = on;
+    $$("#pageTabs button").forEach(b => b.disabled = on && b.dataset.page !== "sim");
+    $("#lockStrip").hidden = !on;
+    if (on && page !== "sim") showPage("sim");            // a job started elsewhere (another window, a reload)
+  }
+  if (!on) return;
+  const j = jobLabel(events);
+  $("#lockText").textContent = j.text;                      // textContent: titles are user text
+  $("#lockBar").hidden = j.frac == null;
+  if (j.frac != null) $("#lockBar i").style.width = `${Math.round(Math.min(1, j.frac) * 100)}%`;
+}
+
+let toastTimer = null;
+function showToast(msg, kind = "err") {
+  const t = $("#toast");
+  $("#toastText").textContent = msg; t.className = `toast ${kind}`; t.hidden = false;
+  clearTimeout(toastTimer);
+  if (kind === "warn") toastTimer = setTimeout(() => { t.hidden = true; }, 8000);
+}
+$("#toastX").onclick = () => { $("#toast").hidden = true; };
+// only news is shown: the first poll records what was already there
+let seenError, seenEventT = null;
+function toastNews(s) {
+  if (seenError !== undefined && s.error && s.error !== seenError) showToast(s.error, "err");
+  seenError = s.error;
+  const evs = s.events || [];
+  if (seenEventT !== null)
+    for (const e of evs)
+      if (e.t > seenEventT && e.message && (e.stage === "warning" || (e.stage === "pan" && !e.found))) showToast(e.message, "warn");
+  if (evs.length) seenEventT = evs[evs.length - 1].t; else if (seenEventT === null) seenEventT = 0;
+}
 $("#gcode").onclick = async () => {
   const txt = await api("/api/gcode", spec);
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], {type: "text/plain"})); a.download = "pancake.gcode"; a.click();
@@ -266,6 +319,8 @@ async function poll() {
     if (s.busy || wasBusy || changed) refreshImage();
     if (wasBusy && !s.busy) refreshLearning();
     wasBusy = s.busy;
+    setLock(s.busy, s.events || []);
+    toastNews(s);
     document.dispatchEvent(new CustomEvent("pb:status", {detail: s}));
   } catch (e) { $("#machinePill").textContent = "server offline"; }
   setTimeout(poll, 1000);
@@ -333,7 +388,7 @@ $("#resetLearn").onclick = async () => { if (confirm("Forget everything learned 
 
 // ------------------------------------------------------------ shared with the 3D tabs (motion.js)
 window.pancake = {
-  api, esc, css, make, train, drawCharts, refreshLearning, renderResults,
+  api, esc, css, make, train, drawCharts, refreshLearning, renderResults, showToast,
   get spec() { return spec; },
   get info() { return INFO; },
   get page() { return page; },

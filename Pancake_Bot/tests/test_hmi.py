@@ -259,3 +259,9 @@ def test_sim_page(client):
     for i in ("c-make", "c-fit", "c-img", "thetaTable", "events", "mirror", "plantNote", "view-learn", "view-combined"):
         assert f'id="{i}"' not in html, i
     assert html.count('class="t-fs"') >= 1
+
+
+def test_lock_strip_served(client):
+    html = client.get("/").text
+    assert all(f'id="{i}"' in html for i in ("lockStrip", "lockText", "lockBar", "stop", "toast"))
+    assert 'id="estop"' not in html

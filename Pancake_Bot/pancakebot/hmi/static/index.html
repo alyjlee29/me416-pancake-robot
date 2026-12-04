@@ -52,8 +52,15 @@
     <button role="tab" data-page="sim" aria-controls="page-sim" aria-selected="false">Sim</button>
     <button role="tab" data-page="design" aria-controls="page-design" aria-selected="false">Design</button>
   </nav>
-  <div class="hstatus"><span class="chip"><i></i><span id="machinePill">…</span></span>
-    <button id="estop" class="estop" title="Stop the machine now">STOP</button></div>
+  <div class="hstatus"><span class="chip"><i></i><span id="machinePill">…</span></span></div>
+  <!-- while the robot works: what it is doing, and STOP. The other pages are locked until it is done. -->
+  <div id="lockStrip" class="lockstrip" role="status" aria-live="polite" hidden>
+    <i class="lk-dot" aria-hidden="true"></i><span id="lockText">Working…</span>
+    <span id="lockBar" class="lk-bar" aria-hidden="true"><i></i></span>
+    <span class="lk-note">tabs unlock when it's done</span>
+    <button id="stop" class="stoppill" title="Stop the machine now">STOP</button>
+  </div>
+  <div id="toast" class="toast" role="alert" hidden><span id="toastText"></span><button id="toastX" aria-label="Dismiss">✕</button></div>
 </header>
 
 <div id="staleBanner" class="banner hidden">The Pancake Bot code changed after this server started, so some buttons won't work yet.

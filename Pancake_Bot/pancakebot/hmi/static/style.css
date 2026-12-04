@@ -30,7 +30,20 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 syst
 @keyframes blink { 50% { opacity: .3; } }
 .pill { font-size: 12px; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
 .pill.busy { color: var(--accent); border-color: var(--accent); }
-.estop { background: var(--stop); color: #fff; border: 0; border-radius: 999px; padding: 8px 14px; font-weight: 800; letter-spacing: .05em; cursor: pointer; }
+.pages button:disabled { opacity: .4; cursor: not-allowed; }
+.lockstrip { flex-basis: 100%; display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; font-size: 14px;
+             background: #fff3dc; border: 1px solid var(--gold); border-radius: 999px; padding: 5px 5px 5px 16px; }
+.lk-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--gold); animation: blink 1s infinite; flex: none; }
+#lockText { font-weight: 600; }
+.lk-bar { flex: 1 1 100px; max-width: 260px; height: 6px; border-radius: 3px; background: var(--bg2); overflow: hidden; }
+.lk-bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+.lk-note { color: var(--muted); font-size: 13px; margin-left: auto; }
+.stoppill { background: var(--stop); color: #fff; border: 0; border-radius: 999px; padding: 7px 20px; font-weight: 800; letter-spacing: .06em; }
+.toast { flex-basis: 100%; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; font-size: 14px;
+         background: var(--warn-bg); border: 1px solid var(--line); border-left: 5px solid var(--warn); border-radius: 12px; }
+.toast.err { border-left-color: var(--stop); color: var(--stop); }
+.toast #toastText { flex: 1; overflow-wrap: anywhere; }
+.toast button { border: 0; background: none; padding: 2px 8px; color: var(--muted); }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); padding: 14px; min-width: 0; }
 h2 { margin: 0 0 10px; font-size: 16px; display: flex; align-items: center; gap: 8px; }
 label { display: block; font-size: 13px; color: var(--muted); margin: 8px 0 4px; }
