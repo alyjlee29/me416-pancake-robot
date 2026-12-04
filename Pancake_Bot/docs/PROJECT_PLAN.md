@@ -86,7 +86,7 @@ tubing and nozzle sizes, and whether the cradle shortens the X travel (sheet 3).
 
 ## 4. Interface contract (CAD prototype of 30 Nov: Cartesian gantry with a Y motor on each side, telescoping legs, 10" pan; Arduino + laptop + webcam since 3 Dec)
 
-Travel, park, pan and frame values come from the CAD prototype (the app's *Mechanical motion* tab).
+Travel, park, pan and frame values come from the CAD prototype (the app's *Design* page).
 The dispenser is the Rev G5 X carriage (from its review sheets; not in the CAD file yet). The camera mast, limit switches and electronics aren't in the CAD yet.
 Electronics (3 Dec): a laptop runs the app and drives an Arduino Uno over USB; a USB webcam on the laptop watches the pan. No Raspberry Pi, ESP32 or Wi-Fi.
 

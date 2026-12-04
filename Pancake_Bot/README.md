@@ -42,27 +42,27 @@ py -3.13 -m venv .venv; .venv\Scripts\pip install -r requirements.txt
 .venv\Scripts\python -m pancakebot.hmi        # then open http://127.0.0.1:8000
 ```
 
-The app starts on the **Simulation** backend. Describe or build a design, press **Make it!**, and watch the
-*Camera* / *Target vs actual* tabs. The first run calibrates the simulated camera by itself. **Train** runs
+The app starts on the **Simulation** backend. Open **Sim**, describe or build a design, press **Make it!**, and watch
+the robot pour it and the *Camera check* compare it with the design. The first run calibrates the simulated camera by itself. **Train** runs
 several pancakes in a row and fills in the learning curves. Learned parameters and calibrations are saved
 under `data/` and are not committed, so everyone starts from a fresh machine.
 
-The page has three tabs (`#learning`, `#mechanics`, `#combined` in the URL open one directly):
+The site has four pages (`#home`, `#about`, `#sim`, `#design` in the URL open one directly; the old
+`#learning`, `#combined` and `#mechanics` links still work):
 
-1. **Iterative learning**: design, make and train, as above.
-2. **Mechanical motion**: the CAD prototype of the X/Y/Z gantry (state of 30 Nov 2026). Sliders move the
-   gantry and the X carriage. You can show or hide part groups, and the open mechanical issues are listed beside the model.
-3. **Combined**: the same CAD gantry driven by the last pancake's G-code, through the simulator's motion planner.
-   It carries the Rev G5 batter carriage (pump, bottle, fixed nozzle) in place of the CAD's X carriage and Z spool.
-   Batter appears in the pan where the simulated dispenser actually put it, and the camera flashes at every layer photo.
-   The score and learning curves update as pancakes are made. A strip chart shows pump command against the batter
-   that actually leaves the nozzle, which is the lag the learning corrects. *Fits the frame?* checks the G-code
-   against the prototype's measured travel. Before anything is made, it shows the planned motion of the tab 1 design.
+1. **Home**: the title, links to the other pages and the team. Team names are the `<ul id="team">` list in
+   `pancakebot/hmi/static/index.html`.
+2. **About**: what the robot does and how to use the simulation.
+3. **Sim**: the only page that commands the robot. Design a pancake, watch the CAD gantry pour it with the Rev G5
+   carriage (same G-code as the real machine), then the camera check, the learning curves, **Train**, and the Results
+   tiles: accuracy (mean line error) and precision (its spread) over the last 5 pancakes. While a job runs, the other
+   pages lock and a **STOP** button sits under the banner.
+4. **Design**: the whole robot in 3D, labelled, with sliders for both axes and part groups you can hide.
 
-The 3D tabs need no internet: three.js (r160, MIT) is in `pancakebot/hmi/static/vendor/three/`, and the CAD model is
+The 3D views need no internet: three.js (r160, MIT) is in `pancakebot/hmi/static/vendor/three/`, and the CAD model is
 `pancakebot/hmi/static/models/prototype_nov30.glb`. To show a newer CAD state, replace that file with a new
 export from `xy-gantry/.../export.py`. Keep the part names (`x_carriage`, `y_carriage_left`, ...), because the
-app moves parts by name.
+app moves parts by name. Only the Home page's fonts come from the internet; offline, the title stays in a system font.
 
 **Dispenser: the Rev G5 X carriage** ([`X_carriage_RevG5_review.pdf`](../X_carriage_RevG5_review.pdf), 30 Nov 2026).
 A peristaltic pump (Rev J) sits on its motor in the cradle under the X beam. It is fed by gravity from a Ø60 mm bottle
@@ -70,8 +70,8 @@ on the carriage's deck and pushes batter through a short outlet to a Luer nozzle
 the nozzle tip is fixed 139 mm under the beam, and the customer sets the robot's height by hand so it hovers about
 5–7 cm above the pan (`z.draw_mm = 60`). That clears the 40 mm pan wall, so homing and parking outside the pan
 still work. The pump's numbers in the simulator (lag, slip, ~1 mL per turn, two roller pulses per turn) are estimates
-until `scripts/sysid.py` and a measuring cup replace them. Tab 3 draws the carriage from the PDF's sheets, since it
-isn't in the CAD file yet.
+until `scripts/sysid.py` and a measuring cup replace them. The Sim and Design pages draw the carriage from the PDF's
+sheets, since it isn't in the CAD file yet.
 
 * **LLM:** the offline rule-based parser is the default, and it's what customers and teammates use (no key, no
   internet). For the class demo, an engineer can set `ANTHROPIC_API_KEY` in their shell to use Claude
@@ -94,9 +94,9 @@ isn't in the CAD file yet.
 | `pancakebot/machine/` | `SimMachine`, `SerialMachine` (G-code to the Arduino over **USB** + the USB webcam), `HILMachine`, `FakeGrbl` (emulates GRBL 1.1 on the Uno, on a pty or TCP), `grbl.py` (the Arduino's GRBL settings, from `machine.json`) |
 | `firmware/grbl/` | [`README.md`](firmware/grbl/README.md): flashing GRBL 1.1h on the Uno with the two `config.h` edits it needs; wiring (TODO until the schematic). `settings.txt`: the GRBL settings, **generated** from `config/machine.json` by `scripts/grbl_settings.py`, which also writes them to the Arduino: X/Y homing (never the pump), soft limits, top speeds, cornering |
 | `pancakebot/runner.py` | One pancake = one learning trial (draw layer → photo → measure → … → learn) |
-| `pancakebot/hmi/` | FastAPI server + single-page app with 3 tabs. `motion.py` turns a pancake (or a plan) into the 3D replay: nozzle X/Y/Z, pump vs. nozzle flow, and when batter landed on each spot. `static/motion.js` holds the two 3D tabs |
+| `pancakebot/hmi/` | FastAPI server + single-page app with four pages. `motion.py` turns a pancake (or a plan) into the 3D replay: nozzle X/Y/Z, pump vs. nozzle flow, and when batter landed on each spot. `static/app.js` runs the pages and the tab lock, `static/motion.js` the two 3D views (Sim, Design), `static/home.js` the Home animation |
 | `scripts/` | `experiment.py` (report figures), `grbl_settings.py`, `fake_arduino.py`, `hil_demo.py`, `sysid.py`, `camera_check.py` (`--list` finds the webcam), `export_gcode.py`, `make_markers.py` (only for the optional marker mode) |
-| `config/machine.json` | **Every hardware fact lives here.** The ME team edits this file, not the code. Travel, park and pan come from the CAD prototype (tab 2) |
+| `config/machine.json` | **Every hardware fact lives here.** The ME team edits this file, not the code. Travel, park and pan come from the CAD prototype (the Design page) |
 | `docs/PROJECT_PLAN.md` | Approach memo for the professor, survey → decisions, dispenser findings, ME interface contract, 4-week plan |
 | `docs/CUSTOMER_SETUP.md` | Planned customer experience with a laptop, a USB cable and a webcam, step by step |
 

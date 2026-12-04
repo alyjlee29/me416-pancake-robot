@@ -84,6 +84,13 @@ class Learner:
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
             Path(self.path).write_text(json.dumps(self.data))
 
+    def _record(self, meas, stamp: float):
+        """One entry per finished pancake: the Results tiles (/api/learning trials) read these."""
+        h = self.data["machine"]["history"]
+        h.append({"t": stamp, "offset_meas": None if meas.offset_mm is None else np.round(meas.offset_mm, 3).tolist(),
+                  "score": meas.score, "line_err_mm": meas.line_err_mm, "width_err": meas.width_rel_rmse})
+        self.data["machine"]["history"] = h[-300:]
+
     def reset(self, cls: str | None = None):
         if cls is None:
             self.data = self._empty()
@@ -122,11 +129,16 @@ class Learner:
         return np.clip(m, 0.05, 4.0)
 
     # ------------------------------------------------------------ learning updates
-    def update_from_trial(self, job, meas, mode: str = "class", design_title: str = "") -> dict:
+    def update_from_trial(self, job, meas, mode: str = "class", design_title: str = "", record: bool = True) -> dict:
         """job: planner.Job, meas: vision.metrics.TrialMeasurement.
-        mode: "class" (generalising) | "repeat" (pointwise for this exact design) | "off"."""
+        mode: "class" (generalising) | "repeat" (pointwise for this exact design) | "off".
+        record: list the pancake in the Results history (False for a stopped job), whatever the mode."""
         report = {"mode": mode, "classes": {}}
+        stamp = time.time()
         if mode == "off":
+            if record:
+                self._record(meas, stamp)
+                self.save()
             return report
         by_cls: dict[str, list] = {}
         for sm in meas.strokes:
@@ -185,15 +197,13 @@ class Learner:
             report["classes"]["fill"] = {"theta": th.round(3).tolist(), "fill_error": meas.fill_error}
 
         # history for learning curves
-        stamp = time.time()
         for cls in set(list(by_cls) + (["fill"] if meas.fill_error is not None else [])):
             c = self.data["classes"][cls]
             c["trials"] += 1
             c["history"].append({"t": stamp, "score": meas.score, "class_rms": meas.class_rms.get(cls),
                                  "iou": meas.detail_iou, "design": design_title, "mode": mode})
             c["history"] = c["history"][-300:]
-        self.data["machine"]["history"].append({"t": stamp, "offset_meas": None if meas.offset_mm is None
-                                                else np.round(meas.offset_mm, 3).tolist()})
-        self.data["machine"]["history"] = self.data["machine"]["history"][-300:]
+        if record:
+            self._record(meas, stamp)
         self.save()
         return report

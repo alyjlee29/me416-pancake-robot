@@ -49,12 +49,14 @@ class TrialMeasurement:
     fill_spill: float | None = None
     fill_error: float | None = None
     class_rms: dict = field(default_factory=dict)
+    line_err_mm: float | None = None   # mean |distance| of the batter line from the planned one
     score: float = 0.0
 
     def summary(self) -> dict:
         r = lambda x, n=3: None if x is None else round(float(x), n)
         return {"score": r(self.score, 1), "detail_iou": r(self.detail_iou), "detail_f1": r(self.detail_f1),
                 "width_rel_rmse": r(self.width_rel_rmse), "width_bias": r(self.width_bias),
+                "line_err_mm": r(self.line_err_mm),
                 "offset_mm": None if self.offset_mm is None else np.round(self.offset_mm, 2).tolist(),
                 "fill_holes": r(self.fill_holes), "fill_spill": r(self.fill_spill),
                 "class_rms": {k: r(v) for k, v in self.class_rms.items()}}
@@ -171,6 +173,9 @@ def target_mask(frame, planned, width_scale=1.0):
 
 
 def finalize(meas: TrialMeasurement) -> TrialMeasurement:
+    lat = [np.abs(sm.lateral[sm.valid & np.isfinite(sm.lateral)]) for sm in meas.strokes]
+    lat = np.concatenate(lat) if lat else np.empty(0)
+    meas.line_err_mm = float(lat.mean()) if lat.size else None
     errs = [sm.rel_err[sm.valid] for sm in meas.strokes if sm.valid.any()]
     if errs:
         e = np.concatenate(errs)

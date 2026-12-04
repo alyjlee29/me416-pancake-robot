@@ -19,27 +19,30 @@ const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).
 // shown to everyone connected to this machine.
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 
-let INFO = null, SHAPES = {}, lastDesign = null, imgTab = "live";
+let INFO = null, SHAPES = {}, lastDesign = null, imgTab = "overlay";
 const spec = {text_lines: [], icons: [], image_id: null, logo_filled: true, logo_invert: false,
               freehand: [], pancake_shape: "circle", diameter_mm: 150, explanation: "", title: ""};
 
-// ------------------------------------------------------------ pages (top-level tabs)
-// 1 Iterative learning (this file), 2 Mechanical motion and 3 Combined (motion.js, 3D).
-// The page is kept in the URL hash so a reload or a shared link opens the same tab.
-const PAGES = {learning: "view-learn", mechanics: "view-motion", combined: "view-combined"};
-let page = "learning";
+// ------------------------------------------------------------ pages
+// Home, About, Sim (design + 3D replay + learning) and Design (3D robot, motion.js). The page is in the
+// URL hash, so reloads, links and the Back button work; old tab links still land on the right page.
+const PAGES = {home: "page-home", about: "page-about", sim: "page-sim", design: "page-design"};
+const LEGACY = {learning: "sim", combined: "sim", mechanics: "design"};
+let page = "home", locked = false;                         // locked: a job is running, only Sim may show
 function showPage(name) {
-  if (!PAGES[name]) name = "learning";
+  name = LEGACY[name] || name;
+  if (!PAGES[name]) name = "home";
+  if (locked) name = "sim";                                // the robot is commanded from Sim only
   page = name;
   for (const [k, id] of Object.entries(PAGES)) $("#" + id).hidden = k !== name;
-  $$("#pageTabs button").forEach(b => {
-    b.setAttribute("aria-selected", String(b.dataset.page === name));
-    if (b.dataset.page === name) b.scrollIntoView({block: "nearest", inline: "nearest"});   // narrow screens
-  });
-  if (location.hash.slice(1) !== name && (location.hash || name !== "learning")) history.replaceState(null, "", "#" + name);
+  $("#banner").hidden = name === "home";
+  $$("#pageTabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.page === name)));
+  if (location.hash.slice(1) !== name && (location.hash || name !== "home")) history.replaceState(null, "", "#" + name);
   document.dispatchEvent(new CustomEvent("pb:page", {detail: name}));
 }
-$$("#pageTabs button").forEach(b => b.onclick = () => showPage(b.dataset.page));
+const go = name => { if (name === page || locked) return; location.hash = name; };     // hashchange -> showPage
+$$("#pageTabs button").forEach(b => b.onclick = () => go(b.dataset.page));
+document.addEventListener("click", e => { const g = e.target.closest("[data-go]"); if (g) { e.preventDefault(); go(g.dataset.go); } });
 window.addEventListener("hashchange", () => showPage(location.hash.slice(1)));
 
 // ------------------------------------------------------------ tabs
@@ -74,8 +77,7 @@ function drawPreview() {
   if (!lastDesign) return;
   const [cx, cy] = lastDesign.center_mm, R = lastDesign.diameter_mm / 2 + 12;
   svg.setAttribute("viewBox", `${cx - R} ${-cy - R} ${2 * R} ${2 * R}`);
-  const mirror = $("#mirror").checked;
-  const g = el("g", {transform: mirror ? `translate(${2 * cx},0) scale(-1,-1)` : "scale(1,-1)"}, svg);
+  const g = el("g", {transform: "scale(1,-1)"}, svg);
   const colors = {dark: css("--dark"), medium: css("--medium"), light: css("--light")};
   const order = ["light", "medium", "dark"];      // served view: details visible on top
   const layers = [...lastDesign.layers].sort((a, b) => order.indexOf(a.shade) - order.indexOf(b.shade));
@@ -86,7 +88,6 @@ function drawPreview() {
       "stroke-linecap": "round", "stroke-linejoin": "round"}, g);
   }
 }
-$("#mirror").onchange = drawPreview;
 
 // ------------------------------------------------------------ describe (LLM)
 $("#interpret").onclick = async () => {
@@ -167,7 +168,67 @@ async function make(mode = $("#mode").value) {
   catch (e) { alert(e.message); return false; }
 }
 $("#make").onclick = () => make();
-$("#estop").onclick = () => api("/api/stop", {});
+$("#stop").onclick = () => api("/api/stop", {}).catch(e => showToast(e.message));
+
+// ------------------------------------------------------------ lock strip and messages
+// What the running job is, from the newest start event, and how far along it is (null: unknown).
+function jobLabel(events) {
+  let calibrated = false;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i], after = events.slice(i + 1);
+    if (e.stage === "start") {
+      const plan = after.filter(x => x.stage === "planned").pop(), draw = after.filter(x => x.stage === "drawing").pop();
+      const n = plan?.layers, done = after.filter(x => x.stage === "measured").length;
+      return {text: `Making “${e.title || "pancake"}”` + (n && draw ? ` · layer ${draw.layer + 1} of ${n}` : ""), frac: n ? done / n : null};
+    }
+    if (e.stage === "train_start") {
+      const n = e.trials, k = after.filter(x => x.stage === "train").length;
+      return {text: `Training ${n} ${e.cls} pancake${n === 1 ? "" : "s"}` + (k < n ? ` · ${k + 1} of ${n}` : ""), frac: n ? k / n : null};
+    }
+    if (e.stage === "calibrated") calibrated = true;         // a newer "calibrated": calibration is over
+    if (e.stage === "calibrating" && !calibrated) return {text: "Calibrating camera", frac: null};
+  }
+  return {text: "Working…", frac: null};
+}
+function setLock(on, events) {
+  if (on !== locked) {
+    locked = on;
+    $$("#pageTabs button").forEach(b => b.disabled = on && b.dataset.page !== "sim");
+    $("#lockStrip").hidden = !on;
+    if (on && page !== "sim") showPage("sim");            // a job started elsewhere (another window, a reload)
+  }
+  if (!on) return;
+  const j = jobLabel(events);
+  $("#lockText").textContent = j.text;                      // textContent: titles are user text
+  $("#lockBar").hidden = j.frac == null;
+  if (j.frac != null) $("#lockBar i").style.width = `${Math.round(Math.min(1, j.frac) * 100)}%`;
+}
+
+let toastTimer = null;
+function showToast(msg, kind = "err") {
+  const t = $("#toast");
+  $("#toastText").textContent = msg; t.className = `toast ${kind}`; t.hidden = false;
+  clearTimeout(toastTimer);
+  if (kind === "warn") toastTimer = setTimeout(() => { t.hidden = true; }, 8000);
+}
+$("#toastX").onclick = () => { $("#toast").hidden = true; };
+// only news is shown: the first poll records what was already there
+let seenError, seenEventT = null;
+// Errors are toasted from their events, so the same failure twice in a row (faster than a poll) shows both times.
+function toastNews(s) {
+  const evs = s.events || [];
+  let erred = false;
+  if (seenEventT !== null)
+    for (const e of evs) {
+      if (!(e.t > seenEventT) || !e.message) continue;
+      if (e.stage === "error") { showToast(e.message, "err"); erred = true; }
+      else if (e.stage === "warning" || (e.stage === "pan" && !e.found)) showToast(e.message, "warn");
+      else if (e.stage === "calibrated") showToast(e.message, "info");     // may say "Wipe the dots out of the pan."
+    }
+  if (!erred && seenError !== undefined && s.error && s.error !== seenError) showToast(s.error, "err");   // no event: still show it
+  seenError = s.error;
+  if (evs.length) seenEventT = evs[evs.length - 1].t; else if (seenEventT === null) seenEventT = 0;
+}
 $("#gcode").onclick = async () => {
   const txt = await api("/api/gcode", spec);
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], {type: "text/plain"})); a.download = "pancake.gcode"; a.click();
@@ -215,7 +276,7 @@ async function listPorts() {
 }
 $("#mkind").onchange = async () => {
   const k = $("#mkind").value;
-  $("#plantNote").hidden = k === "usb";                      // a real robot dispenses real batter
+  $("#port").hidden = k === "sim";                           // only a real controller has a port
   if (k === "sim") { $("#port").value = ""; return; }
   const ports = await listPorts();
   const arduinos = ports.filter(p => p.arduino);
@@ -223,12 +284,23 @@ $("#mkind").onchange = async () => {
 };
 $("#port").onfocus = listPorts;
 
+// the ⋯ menu: machine tools that aren't needed for every pancake
+const menu = open => { $("#moreMenu").hidden = !open; $("#moreBtn").setAttribute("aria-expanded", String(open)); };
+$("#moreBtn").onclick = e => { e.stopPropagation(); menu($("#moreMenu").hidden); };
+$("#moreMenu").addEventListener("click", () => menu(false));
+document.addEventListener("click", e => { if (!e.target.closest(".menu")) menu(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") menu(false); });
+
+let IMAGES = [];                                          // images the server holds (status.images); "live" is captured on request
 function refreshImage() {
   const img = $("#camImg");
+  $$("#imgTabs button").forEach(b => b.classList.toggle("on", b.dataset.img === imgTab));
+  // a plain pancake has no lines to overlay: show the camera's photo of it instead
+  const name = imgTab === "overlay" && !IMAGES.includes("overlay") && IMAGES.includes("camera") ? "camera" : imgTab;
+  if (name !== "live" && !IMAGES.includes(name)) { img.removeAttribute("src"); $("#imgNote").textContent = "no pancake yet"; return; }
   img.onerror = () => { img.removeAttribute("src"); $("#imgNote").textContent = "no image yet"; };
   img.onload = () => $("#imgNote").textContent = "";
-  img.src = `/api/image/${imgTab}.jpg?t=${Date.now()}`;
-  $$("#imgTabs button").forEach(b => b.classList.toggle("on", b.dataset.img === imgTab));
+  img.src = `/api/image/${name}.jpg?t=${Date.now()}`;
 }
 
 const fmt = (x, d = 2) => x === null || x === undefined ? "–" : (+x).toFixed(d);
@@ -242,43 +314,28 @@ async function poll() {
     const kind = m.kind === "hardware" ? "usb" : m.kind;
     if (kind !== shownKind) {
       shownKind = kind; $("#mkind").value = kind; if (m.port) $("#port").value = m.port;
-      $("#plantNote").hidden = kind === "usb";
+      $("#port").hidden = kind === "sim";
     }
     $("#machinePill").textContent = `${{sim: "simulation", hil: "HIL", hardware: "robot (Arduino)"}[m.kind] || m.kind}${m.plant ? " · " + (PLANT_NAMES[m.plant] || m.plant.replace(/_/g, " ")) : ""}${m.state ? " · " + m.state : ""}${s.busy ? " · working" : ""}${m.paused ? " · paused at the robot: press Start on it to continue" : ""}${m.warning ? " · GRBL settings differ from machine.json" : ""}`;
-    $("#machinePill").classList.toggle("busy", s.busy);
-    $("#make").disabled = $("#train").disabled = $("#clearGriddle").disabled = s.busy;
+    $("#machinePill").parentElement.classList.toggle("busy", s.busy);
+    $("#make").disabled = $("#train").disabled = $("#clearGriddle").disabled = $("#connect").disabled = s.busy;
     $("#staleBanner").classList.toggle("hidden", !s.server_stale);
     $("#calibrate").disabled = s.busy;
-    $("#calNote").textContent = s.calibrated ? "camera calibrated" : "camera not calibrated yet";
-    $("#events").innerHTML = s.events.slice().reverse().map(e => {
-      let t = e.stage;
-      if (e.stage === "drawing") t = `drawing layer ${e.layer + 1} (${e.shade}, ${e.strokes} strokes)`;
-      if (e.stage === "planned") t = `planned: ${e.stats.strokes} strokes, ${e.stats.batter_ml} mL`;
-      if (e.stage === "done") t = `done - score ${fmt(e.summary.score, 1)}`;
-      if (e.stage === "train") t = `train ${e.cls} ${e.trial}/${e.of}: "${e.title}" score ${fmt(e.summary.score, 1)}`;
-      if (e.stage === "start") t = `start "${e.title}" (learning: ${e.mode})`;
-      if (e.stage === "error") t = `error: ${e.message}`;
-      if (["pan", "warning", "calibrating", "calibrated", "cleared"].includes(e.stage) && e.message) t = e.message;
-      return `<li class="${e.stage === "error" || e.stage === "warning" ? "err" : ""}">${esc(t)}</li>`;
-    }).join("");
-    if (!s.last) $("#result").innerHTML = "";
-    if (s.last) {
-      const L = s.last;
-      $("#result").innerHTML = `<div class="score">${fmt(L.score, 0)}</div><div><b>${esc(L.title)}</b></div>
-        <div>shape F1 ${fmt(L.detail_f1)} · IoU ${fmt(L.detail_iou)}</div>
-        <div>line-width error ${L.width_rel_rmse === null ? "–" : Math.round(L.width_rel_rmse * 100) + "%"} (bias ${L.width_bias === null ? "–" : Math.round(L.width_bias * 100) + "%"})</div>
-        <div>position offset ${L.offset_mm ? L.offset_mm.map(v => fmt(v, 1)).join(", ") + " mm" : "–"} · fill holes ${L.fill_holes === null ? "–" : (L.fill_holes * 100).toFixed(1) + "%"}</div>`;
-    }
-    if (s.busy || wasBusy) refreshImage();
+    $("#calibrate").textContent = s.calibrated ? "Calibrate camera ✓" : "Calibrate camera";
+    const imgs = s.images || [], changed = imgs.join() !== IMAGES.join();
+    IMAGES = imgs;
+    if (s.busy || wasBusy || changed) refreshImage();
     if (wasBusy && !s.busy) refreshLearning();
     wasBusy = s.busy;
+    setLock(s.busy, s.events || []);
+    toastNews(s);
     document.dispatchEvent(new CustomEvent("pb:status", {detail: s}));
   } catch (e) { $("#machinePill").textContent = "server offline"; }
   setTimeout(poll, 1000);
 }
 
 // ------------------------------------------------------------ learning dashboard
-// One small score-per-pancake chart per art class. onlyTrained: skip classes with no trials (tab 3).
+// One small score-per-pancake chart per art class. onlyTrained: skip classes with no trials.
 function drawCharts(box, d, onlyTrained = false) {
   box.innerHTML = "";
   const classes = Object.entries(d.classes).filter(([, v]) => !onlyTrained || v.trials > 0);
@@ -303,13 +360,35 @@ function drawCharts(box, d, onlyTrained = false) {
   }
 }
 
+// Results tiles over the last 5 pancakes: accuracy = mean line error, precision = its spread (sample SD)
+// between pancakes. Entries saved before line error was recorded are skipped.
+function renderResults(trials) {
+  const t = trials.filter(x => x.line_err_mm != null), last = t.slice(-5), first = t.slice(0, 5);
+  const scored = trials.filter(x => x.score != null);
+  const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
+  const sd = a => a.length < 2 ? null : Math.sqrt(a.reduce((s, v) => s + (v - mean(a)) ** 2, 0) / (a.length - 1));
+  const err = a => a.map(x => x.line_err_mm);
+  const mm = v => v == null ? "–" : `${v.toFixed(v < 1 ? 2 : 1)} mm`, pm = v => v == null ? "–" : "±" + mm(v);
+  const acc = last.length ? mean(err(last)) : null, prec = sd(err(last));
+  const widths = last.map(x => x.width_err).filter(v => v != null), score = scored.length ? scored[scored.length - 1].score : null;
+  const trend = (now, then, f) => t.length > 5 && now != null && then != null
+    ? `<em class="${now <= then ? "good" : "bad"}">${now <= then ? "▼" : "▲"} from ${f(then)}</em>` : "";
+  const tile = (name, value, sub, extra = "") => `<div class="tile"><span>${name}</span><b>${value}</b><span>${sub}</span>${extra}</div>`;
+  $("#results").innerHTML =
+    tile("Accuracy", mm(acc), "average line error", trend(acc, first.length ? mean(err(first)) : null, mm)) +
+    tile("Precision", pm(prec), "spread between pancakes", trend(prec, sd(err(first)), pm)) +
+    tile("Line width", widths.length ? `${Math.round(mean(widths) * 100)} %` : "–", "off target") +
+    tile("Score", score == null ? "–" : Math.round(score), "last pancake, out of 100");
+  $("#resultsNote").textContent = !scored.length ? "No pancakes yet"
+    : !t.length ? "Accuracy and precision need a design with lines (text, shapes or a drawing)."
+    : t.length < 2 ? "Precision needs a second pancake." : "";
+}
+
 async function refreshLearning() {
   const d = await api("/api/learning");
-  drawCharts($("#charts"), d);
+  drawCharts($("#charts"), d, true);
+  renderResults(d.trials || []);
   document.dispatchEvent(new CustomEvent("pb:learning", {detail: d}));
-  const rows = Object.entries(d.classes).map(([c, v]) => `<tr><td>${esc(c)}</td>${v.theta.map(t => `<td>${(+t).toFixed(2)}</td>`).join("")}</tr>`).join("");
-  $("#thetaTable").innerHTML = `<table><tr><th>flow model θ</th>${d.features.map(f => `<th>${esc(f)}</th>`).join("")}</tr>${rows}</table>
-    <p class="hint">Learned XY registration: ${d.offset_mm.map(v => (+v).toFixed(2)).join(", ")} mm · designs with repeat-mode corrections: ${d.repeat_designs}</p>`;
 }
 const train = (cls, trials) => api("/api/train", {cls, trials}).catch(e => alert(e.message));
 $("#train").onclick = () => train($("#trainCls").value, +$("#trainN").value);
@@ -317,12 +396,10 @@ $("#resetLearn").onclick = async () => { if (confirm("Forget everything learned 
 
 // ------------------------------------------------------------ shared with the 3D tabs (motion.js)
 window.pancake = {
-  api, esc, css, make, train, drawCharts, refreshLearning,
+  api, esc, css, make, train, drawCharts, refreshLearning, renderResults, showToast,
   get spec() { return spec; },
   get info() { return INFO; },
   get page() { return page; },
-  get mode() { return $("#mode").value; },
-  set mode(v) { $("#mode").value = v; },
 };
 
 // ------------------------------------------------------------ boot
@@ -330,7 +407,6 @@ showPage(location.hash.slice(1));
 (async () => {
   INFO = await api("/api/info");
   SHAPES = await api("/api/shapes");
-  $("#llmPill").textContent = INFO.llm ? "LLM: Claude" : "LLM: offline parser";
   $("#pshape").innerHTML = ["circle", "none", ...INFO.shapes].map(s => `<option value="${esc(s)}">${s === "none" ? "none (decoration only)" : esc(s)}</option>`).join("");
   for (const n of INFO.shapes) {
     const b = document.createElement("button"); b.title = `add ${n}`; b.appendChild(shapeIcon(n));
@@ -338,7 +414,7 @@ showPage(location.hash.slice(1));
     b.onclick = () => { spec.icons.push({name: n, position: spec.text_lines.length ? "top" : "center", size: spec.text_lines.length ? "small" : "large", filled: true}); renderIconList(); schedulePreview(); };
     $("#shapeGrid").appendChild(b);
   }
-  syncInputs(); preview(); refreshLearning(); refreshImage(); poll();
+  syncInputs(); preview(); refreshLearning(); poll();
   const q = new URLSearchParams(location.search).get("prompt");    // e.g. a QR code at a demo table
-  if (q) { $("#prompt").value = q; $("#interpret").click(); }
+  if (q) { showPage("sim"); $("#prompt").value = q; $("#interpret").click(); }
 })();

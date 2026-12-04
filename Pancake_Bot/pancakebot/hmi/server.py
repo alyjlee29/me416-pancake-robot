@@ -199,7 +199,10 @@ def create_app(cfg: MachineConfig | None = None, allowed_hosts=()) -> FastAPI:
         if (request.method not in ("GET", "HEAD", "OPTIONS") and origin is not None
                 and urlsplit(origin).netloc.lower() != host.lower()):
             return PlainTextResponse("cross-site request refused", 403)
-        return await call_next(request)
+        resp = await call_next(request)
+        if request.url.path == "/" or request.url.path.startswith("/static/"):
+            resp.headers["Cache-Control"] = "no-cache"     # re-check (cheap 304s) so an update never mixes old and new files
+        return resp
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError):
@@ -453,6 +456,9 @@ def create_app(cfg: MachineConfig | None = None, allowed_hosts=()) -> FastAPI:
                                             for h in v["history"]]}
                             for c, v in d["classes"].items()},
                 "offset_mm": d["machine"]["offset_mm"], "features": list(F.FEATURES),
+                # one entry per pancake, for the Results tiles (older entries have no metrics)
+                "trials": [{"score": h.get("score"), "line_err_mm": h.get("line_err_mm"), "width_err": h.get("width_err")}
+                           for h in d["machine"]["history"][-50:]],
                 "repeat_designs": len({k.split(":")[0] for k in d["repeat"]})}
 
 
