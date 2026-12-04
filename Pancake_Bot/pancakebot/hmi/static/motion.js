@@ -1,7 +1,7 @@
-// Pancake Bot HMI: the two 3D pages.
-//   2 Mechanical motion  the CAD prototype of the X/Y/Z gantry (30 Nov 2026), moved by hand. Its dimensions
+// Pancake Bot HMI: the two 3D views.
+//   Design page          the CAD prototype of the X/Y/Z gantry (30 Nov 2026), moved by hand. Its dimensions
 //                        are the true ones: config/machine.json takes its travel, pan and park from it.
-//   3 Combined           the same model driven by a real job: the gantry follows the simulated G-code,
+//   Sim page             the same model driven by a real job: the gantry follows the simulated G-code,
 //                        carrying the Rev G5 batter carriage (pump, bottle, fixed nozzle; drawn from its
 //                        review sheets), batter appears where the simulated dispenser put it, the camera
 //                        photographs each layer and the learner scores the pancake.
@@ -25,7 +25,7 @@ const TRAVEL = {x: [-105, 120], y: [-145, 145]};
 // X carriage centre with both axes in the middle (on the X beam's centreline).
 const CARRIAGE = [189.15, 214.9];
 // Rev G5 batter carriage (X_carriage_RevG5_review.pdf, 30 Nov 2026), which replaces the CAD's X carriage
-// and Z spool on tab 3. No Z axis: the nozzle tip is fixed 139 mm under the beam (sheet 2). Its offset
+// and Z spool on the Sim page. No Z axis: the nozzle tip is fixed 139 mm under the beam (sheet 2). Its offset
 // from the carriage centre isn't dimensioned on the sheets: ~35 mm toward the front, read off the renders.
 const BEAM_BOTTOM = ZB - H;                // the X beam's underside, 27.7 mm over the rail tops
 const TIP_Z = BEAM_BOTTOM - 139;           // nozzle tip
@@ -38,8 +38,8 @@ const BOTTLE_START_MM3 = 250000;           // illustration: the bottle starts ea
 // axes in the middle.
 const HOME = [CARRIAGE[0] + TRAVEL.x[0] + NOZZLE_OFF[0], CARRIAGE[1] + TRAVEL.y[0] + NOZZLE_OFF[1]];
 const CAD_PAN = {rim: 254, wall: 40};      // the CAD's reference pan: 10", centred under the frame, on the table
-const PAN_FLOOR = GROUND + 3;              // its cooking surface (tab 3 raises the pan to the nozzle instead)
-const OLD_XCAR = ["x_carriage", "z_motor", "z_shaft", "z_spool"];   // CAD parts Rev G5 replaces (hidden on tab 3)
+const PAN_FLOOR = GROUND + 3;              // its cooking surface (the Sim page raises the pan to the nozzle instead)
+const OLD_XCAR = ["x_carriage", "z_motor", "z_shaft", "z_spool"];   // CAD parts Rev G5 replaces (hidden on the Sim page)
 
 const GANTRY = ["y_carriage_left", "y_carriage_right", "x_beam", "x_motor", "x_shaft", "x_pulleys", "x_belt", "x_carriage", "z_motor", "z_shaft", "z_spool"];
 const XCAR = ["x_carriage", "z_motor", "z_shaft", "z_spool"];
@@ -225,8 +225,20 @@ function bindToolbar(root, viewer) {
     viewer.setView(b.dataset.cam);
     cams.forEach(x => x.setAttribute("aria-pressed", String(x === b)));
   }));
-  const tl = $(".t-labels", root);
-  tl.addEventListener("click", () => { viewer.showLabels = !viewer.showLabels; tl.setAttribute("aria-pressed", String(viewer.showLabels)); });
+  const tl = $(".t-labels", root);                   // the Sim view has no labels
+  tl?.addEventListener("click", () => { viewer.showLabels = !viewer.showLabels; tl.setAttribute("aria-pressed", String(viewer.showLabels)); });
+}
+
+// ⤢ button: the 3D view fills the screen (Esc or ⤡ to leave); the viewer resizes itself.
+function bindFullscreen(stage) {
+  const b = $(".t-fs", stage);
+  if (!b) return;
+  if (!document.fullscreenEnabled) { b.hidden = true; return; }
+  b.addEventListener("click", () => document.fullscreenElement === stage ? document.exitFullscreen() : stage.requestFullscreen().catch(() => {}));
+  document.addEventListener("fullscreenchange", () => {
+    const on = document.fullscreenElement === stage;
+    b.textContent = on ? "⤡" : "⤢"; b.setAttribute("aria-pressed", String(on)); b.title = on ? "Leave full screen" : "Full screen";
+  });
 }
 
 function webglFailed(stage, e) {
@@ -375,28 +387,18 @@ function buildRevG5() {
 
 class Combined {
   constructor() {
-    this.root = $("#view-combined");
+    this.root = $("#robotCard");
     this.stage = $("#c-stage");
     this.data = null; this.t = 0; this.playing = false; this.speed = 10; this.pending = false;
     this.seenId = undefined; this.playedId = null; this.req = 0; this.visible = false;
     this.planKey = null; this.uiAt = 0; this.stepKey = ""; this.flashAt = -1e9; this.state = null;
-    const onCar = (x, y, z) => () => this.car ? this.car.localToWorld(L3(x, y, z)) : null;
-    const labels = [
-      ["Gantry (moves in Y)", [XL - 10, YB + 20, 62], "g"],
-      ["Rev G5 X carriage", onCar(37, -40, 118), "n"],
-      ["Bottle", onCar(0, 33, 205), "n"],
-      ["Pump (Rev J)", onCar(-36, -54, -1), "n"],
-      ["Nozzle (fixed, no Z)", onCar(NOZZLE_OFF[0], NOZZLE_OFF[1], TIP_Z + 4), "n"],
-      ["Camera (simulated)", () => this.camGroup.children.length ? this.camPos.clone().setY(this.camPos.y + 18) : null, "n"],
-      ["Pan (simulated)", () => this.panGroup.children.length ? this.panLabel : null, "n"],
-      ["Stand under the pan (assumed)", () => this.standLabel, "n"],
-    ];
     this.panFloor = PAN_FLOOR; this.standLabel = null; this.cum = null;
-    this.viewer = new Viewer(this.stage, labels);       // throws without WebGL (caller handles)
+    this.viewer = new Viewer(this.stage, []);           // no labels here (the Design page has them); throws without WebGL
     this.viewer.frame = {y: -10, dist: 1450};           // also fit the bottle and the camera mast above the frame
     this.viewer.setView("iso");
     this.viewer.onFrame = dt => this.onFrame(dt);
     bindToolbar(this.root, this.viewer);
+    bindFullscreen(this.stage);
     this.buildScene();
     this.bindUI();
     this.viewer.load().then(() => {
@@ -404,7 +406,6 @@ class Combined {
       for (const k of OLD_XCAR) if (this.viewer.nodes[k]) this.viewer.nodes[k].visible = false;   // Rev G5 replaces them
       this.applyGhost();
     }).catch(() => {});
-    PB.api("/api/learning").then(d => this.drawCharts(d)).catch(() => {});
   }
 
   // ---------------------------------------------------------- scene objects
@@ -563,33 +564,23 @@ class Combined {
   async loadPlan() {
     const req = ++this.req;
     this.planKey = JSON.stringify(PB.spec);
-    $("#c-src").textContent = "Planning…";
     try {
       const d = await PB.api("/api/motion/plan", PB.spec);
       if (req === this.req) await this.setData(d, req);
     } catch (e) {
       if (req !== this.req) return;
-      $("#c-src").textContent = e.message;
+      $("#c-hud").innerHTML = `<span class="bad">${PB.esc(e.message)}</span>`; this.hudHtml = null;
     }
   }
   async setData(d, req) {
     this.data = d; this.t = 0; this.playing = false; this.pending = false; this.stepKey = "";
     const run = d.source !== "planned";
-    $("#c-title").textContent = d.title || "Pancake";
-    $("#c-src").textContent = d.source === "run" ? `Last pancake made on the ${d.machine === "hil" ? "hardware-in-the-loop rig" : "simulator"}: real motion, real dispenser output.`
-      : d.source === "run_planned" ? "Last pancake made on the robot. Its planned motion is shown (the robot reports no batter)."
-      : "Planned motion for the design on tab 1. Press Make it! to see the batter, the camera check and the learning.";
-    $("#c-stamp").textContent = run ? `last run${d.score != null ? ` · score ${Math.round(d.score)}` : ""}` : "planned, not made yet";
-    const cat = {text: "text", shape: "shape", logo: "logo"}[d.category] || "all";
-    $("#c-train").textContent = cat === "all" ? "Train 6 of each class" : `Train 6 more (${cat})`;
-    $("#c-train").dataset.cls = cat;
     this.panFloor = TIP_Z - d.cfg.z_draw_mm;           // the pan floor sits z_draw_mm under the fixed nozzle
     this.buildPan(d.pan);
     this.buildCamera(d.camera_mm);
     this.setPath(!d.batter);                            // planned: show the path, run: show the batter
     if (d.frames) this.buildPath(d);
     this.buildTimeline(d);
-    this.fitCheck(d);
     this.colors = {cmd: PB.css("--muted"), out: PB.css("--accent"), line: PB.css("--line"), ink: PB.css("--ink"), head: PB.css("--danger")};
     this.cum = null;
     if (d.frames) {                                     // batter pushed so far, for the rotor and the bottle
@@ -601,7 +592,7 @@ class Combined {
     await this.buildBatter(d.batter, d.layers, req);
     if (req !== this.req) return;
     this.apply(); this.updateUI(true);
-    if (run && $("#c-auto").checked && this.visible && this.playedId !== d.id) this.play();
+    if (run && this.visible && this.playedId !== d.id) this.play();
   }
 
   // ---------------------------------------------------------- playback
@@ -614,7 +605,7 @@ class Combined {
   seek(t) { if (!this.data?.frames) return; this.t = clamp(t, 0, this.data.duration_s); this.apply(); this.updateUI(true); }
   ended() {
     this.playing = false;
-    const s = $("#c-result .score"); if (s) { s.classList.remove("flash"); void s.offsetWidth; s.classList.add("flash"); }
+    const s = $("#results"); s.classList.remove("flash"); void s.offsetWidth; s.classList.add("flash");   // the pour is done: point at the numbers
     if (this.pending) { this.pending = false; this.loadLast(); }
   }
   onFrame(dt) {
@@ -665,13 +656,6 @@ class Combined {
   bindUI() {
     $("#c-play").addEventListener("click", () => this.playing ? this.pause() : this.play());
     $("#c-speed").addEventListener("change", e => { this.speed = +e.target.value; });
-    $("#c-plan").addEventListener("click", () => this.loadPlan());
-    $("#c-make").addEventListener("click", async () => {
-      PB.mode = $("#c-mode").value;
-      if (await PB.make($("#c-mode").value)) { this.busyNote = true; this.updateUI(true); }
-    });
-    $("#c-mode").addEventListener("change", e => { PB.mode = e.target.value; });
-    $("#c-train").addEventListener("click", e => PB.train(e.currentTarget.dataset.cls || "all", 6));
     $("#c-t-path").addEventListener("click", () => this.setPath(!this.showPath));
     $("#c-t-ghost").addEventListener("click", () => { this.ghost = !this.ghost; $("#c-t-ghost").setAttribute("aria-pressed", String(this.ghost)); this.applyGhost(); });
     const tl = $("#c-timeline");
@@ -690,7 +674,6 @@ class Combined {
       e.preventDefault();
     });
     document.addEventListener("pb:status", e => this.onStatus(e.detail));
-    document.addEventListener("pb:learning", e => this.drawCharts(e.detail));
     new ResizeObserver(() => this.drawFlow()).observe($("#c-flow"));
   }
   setPath(on) { this.showPath = on; this.pathGroup.visible = on; $("#c-t-path").setAttribute("aria-pressed", String(on)); }
@@ -703,51 +686,32 @@ class Combined {
       o.material.depthWrite = !this.ghost;
     });
   }
-  drawCharts(d) { PB.drawCharts($("#c-charts"), d, true); }
 
   show() {
     this.visible = true; this.viewer.start();
-    $("#c-mode").value = PB.mode;
     if (!this.data) return;                             // the next status poll decides: last pancake or a plan
-    if (this.data.source === "planned" && this.planKey !== JSON.stringify(PB.spec)) this.loadPlan();   // design changed on tab 1
-    else if (this.data && this.data.source !== "planned" && $("#c-auto").checked && this.playedId !== this.data.id) this.play();
+    if (this.data.source === "planned" && this.planKey !== JSON.stringify(PB.spec)) this.loadPlan();   // the design changed
+    else if (this.data.source !== "planned" && this.playedId !== this.data.id) this.play();
   }
   hide() { this.visible = false; this.viewer.stop(); }
 
   onStatus(s) {
-    $("#c-make").disabled = $("#c-train").disabled = s.busy;
     const id = s.motion_id;                             // changes whenever a pancake is made or the griddle cleared
     if (id !== this.seenId) {
       const first = this.seenId === undefined;
       this.seenId = id;
       if (id != null) {
-        $("#c-img").src = `/api/image/overlay.jpg?t=${id}`;
         if (!first) PB.refreshLearning().catch(() => {});   // a pancake was made: new point on the curves (also while training)
         if (this.playing && this.data?.source !== "planned") this.pending = true;   // let the current replay finish
         else this.loadLast();
       } else if (first || this.data?.source !== "planned") {
-        $("#c-img").removeAttribute("src");               // nothing made yet, or the griddle was cleared
-        this.loadPlan();
+        this.loadPlan();                                  // nothing made yet, or the griddle was cleared
       }
     }
     // showing a plan and the design changed (e.g. a ?prompt= link was just interpreted): plan again
     else if (this.visible && this.data?.source === "planned" && !this.playing && this.planKey !== JSON.stringify(PB.spec)) this.loadPlan();
-    $("#c-imgNote").textContent = $("#c-img").getAttribute("src") ? "" : "no pancake yet";
-    this.renderResult(s.last);
     this.busyNote = s.busy;
   }
-  renderResult(L) {
-    const box = $("#c-result"), key = L ? JSON.stringify(L) : "";
-    if (key === this.resultKey) return;
-    this.resultKey = key;
-    if (!L) { box.innerHTML = ""; return; }
-    const f = (x, d = 2) => x === null || x === undefined ? "–" : (+x).toFixed(d);
-    box.innerHTML = `<div class="score">${f(L.score, 0)}</div><div><b>${PB.esc(L.title)}</b></div>
-      <div>shape F1 ${f(L.detail_f1)} · line width error ${L.width_rel_rmse == null ? "–" : Math.round(L.width_rel_rmse * 100) + "%"}</div>
-      <div>position offset ${L.offset_mm ? L.offset_mm.map(v => f(v, 1)).join(", ") + " mm" : "–"}</div>
-      <div>fill holes ${L.fill_holes == null ? "–" : (L.fill_holes * 100).toFixed(1) + "%"}</div>`;
-  }
-
   buildTimeline(d) {
     const bands = $("#c-timeline .bands"); bands.innerHTML = "";
     const dur = d.duration_s || 1, pct = v => `${(v / dur * 100).toFixed(3)}%`;
@@ -822,8 +786,8 @@ class Combined {
         ["Pump command", `${Math.round(st.qc)} mm³/s`],
         ["Batter out", st.q == null ? "– (not made yet)" : `${Math.round(st.q)} mm³/s`],
       ];
-      $("#c-now").innerHTML = rows.map(([k, v, bad]) => `<dt>${k}</dt><dd class="${bad ? "bad" : ""}">${PB.esc(v)}</dd>`).join("");
-    }
+      $("#c-now").innerHTML = rows.map(([k, v, bad]) => `<div><dt>${k}</dt><dd class="${bad ? "bad" : ""}">${PB.esc(v)}</dd></div>`).join("");
+    }    if (force) this.drawFlow();                         // paused (load, seek, stop): onFrame only redraws while playing
   }
   travelText(dx, dy) {
     const parts = [];
@@ -866,55 +830,6 @@ class Combined {
     series(f.qc, C.cmd, [4, 3], 1.5);
     series(f.q, C.out, [], 2);
     ctx.strokeStyle = C.head; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(xs(this.t), pt); ctx.lineTo(xs(this.t), h - pb); ctx.stroke();
-  }
-
-  fitCheck(d) {
-    const box = $("#c-fit"), items = [], cfg = d.cfg, r = v => Math.round(v);
-    const inside = ([dx, dy]) => dx >= TRAVEL.x[0] - 0.5 && dx <= TRAVEL.x[1] + 0.5 && dy >= TRAVEL.y[0] - 0.5 && dy <= TRAVEL.y[1] + 0.5;
-    const where = ([dx, dy]) => `${r(Math.abs(dx))} mm ${dx < 0 ? "left" : "right"} and ${r(Math.abs(dy))} mm ${dy < 0 ? "in front" : "behind"} of the middle`;
-    const travel = `X ${signed(TRAVEL.x[0])}…${signed(TRAVEL.x[1])}, Y ${signed(TRAVEL.y[0])}…${signed(TRAVEL.y[1])}`;
-    if (d.frames) {
-      const f = d.frames, draw = cfg.z_draw_mm + 0.05;
-      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-      for (let i = 0; i < f.t.length; i++) {
-        if (!(f.qc[i] > 0 && f.z[i] <= draw)) continue;
-        const [dx, dy] = this.carriageOffset(f.x[i], f.y[i]);
-        x0 = Math.min(x0, dx); x1 = Math.max(x1, dx); y0 = Math.min(y0, dy); y1 = Math.max(y1, dy);
-      }
-      if (x0 <= x1) {
-        const ok = inside([x0, y0]) && inside([x1, y1]);
-        items.push([ok ? "ok" : "", ok ? "The drawing fits inside the travel" : "Part of the drawing is past the stops",
-          `Nozzle while piping: X ${signed(x0)}…${signed(x1)}, Y ${signed(y0)}…${signed(y1)} mm from the middle. Travel: ${travel}.`]);
-      }
-    }
-    const park = this.carriageOffset(cfg.park_mm[0], cfg.park_mm[1]);
-    items.push(inside(park) ? ["ok", "Park position is reachable", `park_mm [${cfg.park_mm}] is ${where(park)}.`]
-      : ["", "Park position is past the stops", `park_mm [${cfg.park_mm}] is ${where(park)}. The head parks there for every photo, so on this frame it would hit the stops.`]);
-    const [W, Hh] = cfg.workspace_mm, tw = TRAVEL.x[1] - TRAVEL.x[0], th = TRAVEL.y[1] - TRAVEL.y[0];
-    const wsOk = inside(this.carriageOffset(0, 0)) && inside(this.carriageOffset(W, Hh));
-    items.push(wsOk ? ["ok", "The workspace fits the frame", `workspace_mm [${W}, ${Hh}]; this frame gives about ${tw} × ${th} mm.`]
-      : ["", "The configured workspace is bigger than this frame",
-         `config/machine.json says ${W} × ${Hh} mm; this frame gives about ${tw} × ${th} mm. If it homes at its front-left stops: ` +
-         `workspace_mm [${tw}, ${th}], pancake_center_mm [${-TRAVEL.x[0]}, ${-TRAVEL.y[0]}], park_mm [0, ${th}].`]);
-    // the nozzle is fixed (no Z): homing and park are outside the pan, so it has to pass over the pan wall
-    const wall = d.pan.wall_height_mm, zd = cfg.z_draw_mm;
-    if (!cfg.z_enabled) items.push(zd >= wall + 5
-      ? ["ok", "The fixed nozzle clears the pan wall", `The tip is ${r(zd)} mm above the pan floor and the wall is ${r(wall)} mm, so homing and parking pass ${r(zd - wall)} mm over it.`]
-      : ["", "The fixed nozzle can't cross the pan wall", `The tip is ${r(zd)} mm above the pan floor and the wall is ${r(wall)} mm. Homing and park are outside the pan, so raise the robot (z.draw_mm) or use a shallower pan.`]);
-    const tipAbove = TIP_Z - GROUND, stand = tipAbove - zd - 3;
-    items.push(["", "The pan has to sit higher (open item)",
-      `With the CAD's legs the nozzle tip is ${r(tipAbove)} mm above the table, ${r(tipAbove - LEG_RANGE_DOWN)} mm at the lowest leg setting. ` +
-      `For ${r(zd)} mm over the pan floor, the pan needs about ${r(stand)} mm under it (${r(stand - LEG_RANGE_DOWN)} mm with the legs at their lowest), or shorter posts. It's drawn on a stand.`]);
-    const [cx, cy] = cfg.pancake_center_mm, mid = this.carriageOffset(cx, cy), rim = d.pan.rim_diameter_mm;
-    const panSame = Math.abs(rim - CAD_PAN.rim) < 1 && Math.abs(d.pan.wall_height_mm - CAD_PAN.wall) < 1;
-    items.push(["info", "How the two models are lined up",
-      `The frame is the 30 Nov CAD; the Rev G5 batter carriage is drawn from its review sheets: nozzle ${r(BEAM_BOTTOM - TIP_Z)} mm under the beam, ` +
-      `about ${r(-NOZZLE_OFF[1])} mm in front of it (read off the renders). G-code (0, 0) is the nozzle at the front-left stops (home), so the config's pan centre (${cx}, ${cy}) is ` +
-      (Math.hypot(...mid) < 1 ? `the nozzle with the carriage in the middle of its travel, ${r(-NOZZLE_OFF[1])} mm in front of the frame middle. ` : `${where(mid)}. `) +
-      `Travel is still the 30 Nov CAD's; sheet 3 asks to check that the cradle clears the Y bars at the ends of X. ` +
-      (panSame ? `The simulated pan is the CAD's 10″ reference pan (Ø${CAD_PAN.rim} mm, ${CAD_PAN.wall} mm tall).`
-               : `The simulator uses a Ø${Math.round(rim)} mm pan; the CAD reference pan is 10″ (Ø${CAD_PAN.rim} mm).`)]);
-    box.innerHTML = items.map(([cls, a, b]) => `<li class="${cls}"><strong>${PB.esc(a)}</strong>${PB.esc(b)}</li>`).join("");
   }
 }
 

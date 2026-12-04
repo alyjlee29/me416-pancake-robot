@@ -61,126 +61,28 @@
 <section id="page-about" class="page" role="tabpanel" hidden></section>
 
 <section id="page-sim" class="page" role="tabpanel" hidden>
-<div id="view-learn">
-  <!-- 1. DESIGN -->
-  <section class="card" id="designCard">
-    <h2><span class="step">1</span>Design</h2>
-    <nav class="tabs" id="designTabs">
-      <button data-tab="describe" class="on">Describe</button><button data-tab="text">Text</button>
-      <button data-tab="shapes">Shapes</button><button data-tab="logo">Logo / image</button><button data-tab="draw">Draw</button>
-    </nav>
-
-    <div class="tab on" id="tab-describe">
-      <label for="prompt">Tell the machine what you want</label>
-      <textarea id="prompt" rows="3" placeholder="e.g. I want a birthday pancake for Bob"></textarea>
-      <button id="interpret" class="primary">Interpret</button>
-      <p id="intentNote" class="note"></p>
+  <div class="phead">
+    <div><h1>Simulation</h1><p>Design a pancake, watch the robot pour it, then let it learn from the camera.</p></div>
+    <div class="mbar" id="machineBar">
+      <select id="mkind" aria-label="Machine" title="Simulation uses the Rev G5 carriage: a pump on the carriage pushes batter from its bottle to a nozzle fixed above the pan.">
+        <option value="sim">Simulation</option><option value="usb">Robot (Arduino over USB, webcam)</option><option value="hil">Hardware-in-the-loop</option></select>
+      <input id="port" list="portList" aria-label="Arduino port" placeholder="Arduino port: /dev/cu.usbmodem1101 or COM3" hidden><datalist id="portList"></datalist>
+      <button id="connect" class="sm">Connect</button>
+      <div class="menu">
+        <button id="moreBtn" class="sm" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu" title="More">⋯</button>
+        <div id="moreMenu" class="pop" role="menu" hidden>
+          <button id="calibrate" role="menuitem" title="The machine pipes 9 batter dots into the pan so the camera can map pixels to millimetres. Do it once after mounting the camera or changing the leg height.">Calibrate camera</button>
+          <button id="gcode" role="menuitem">Download G-code</button>
+          <button id="clearGriddle" role="menuitem" title="Remove the last pancake and its results">Clear griddle</button>
+          <button id="resetLearn" role="menuitem">Reset learning…</button>
+        </div>
+      </div>
     </div>
-
-    <div class="tab" id="tab-text">
-      <label>Up to three lines (letters, numbers, ! ? . , ' - + &amp; # ♥)</label>
-      <input class="tline" maxlength="14" placeholder="HAPPY">
-      <input class="tline" maxlength="14" placeholder="BIRTHDAY">
-      <input class="tline" maxlength="14" placeholder="BOB">
-      <p class="hint">Batter lines are ~3.5 mm wide, so keep lines short; letters shrink to fit, down to a legible minimum.</p>
-    </div>
-
-    <div class="tab" id="tab-shapes">
-      <div id="shapeGrid" class="shapegrid"></div>
-      <div id="iconList"></div>
-    </div>
-
-    <div class="tab" id="tab-logo">
-      <label for="file">Upload a logo or simple image (dark artwork on a light background works best)</label>
-      <input type="file" id="file" accept="image/*">
-      <div class="row"><label class="chk"><input type="checkbox" id="logoFill" checked> fill solid areas</label>
-        <label class="chk"><input type="checkbox" id="logoInvert"> light artwork on dark</label>
-        <button id="logoRemove" class="ghost">remove</button></div>
-      <img id="logoThumb" alt="" class="thumb hidden">
-    </div>
-
-    <div class="tab" id="tab-draw">
-      <label>Draw inside the circle (each stroke becomes one line of batter)</label>
-      <canvas id="drawCanvas" width="300" height="300"></canvas>
-      <div class="row"><button id="drawUndo" class="ghost">undo</button><button id="drawClear" class="ghost">clear</button></div>
-    </div>
-
-    <hr>
-    <button id="startOver" class="ghost" title="Clear text, shapes, logo, drawing and description">Start over</button>
-    <label for="size">Pancake size <b id="sizeVal">150 mm</b></label>
-    <input type="range" id="size" min="80" max="200" step="5" value="150">
-    <label for="pshape">Pancake shape</label>
-    <select id="pshape"></select>
-  </section>
-
-  <!-- 2. PREVIEW -->
-  <section class="card" id="previewCard">
-    <h2><span class="step">2</span>Preview</h2>
-    <div class="previewWrap"><svg id="preview" viewBox="0 0 100 100" role="img" aria-label="design preview"></svg></div>
-    <div class="row between">
-      <label class="chk"><input type="checkbox" id="mirror"> show as drawn on the griddle (mirrored)</label>
-      <span class="legend"><i style="background:var(--dark)"></i>first (darkest) <i style="background:var(--medium)"></i>fill <i style="background:var(--light)"></i>base</span>
-    </div>
-    <div id="stats" class="stats"></div>
-    <ul id="warnings" class="warnings"></ul>
-    <div class="row">
-      <select id="mode" title="How this pancake is used for learning">
-        <option value="class">Learn for this art class</option>
-        <option value="repeat">Perfect this exact design (repeat)</option>
-        <option value="off">Don't learn</option>
-      </select>
-      <button id="make" class="primary big">Make it!</button>
-    </div>
-    <button id="gcode" class="ghost">Download G-code</button>
-  </section>
-
-  <!-- 3. MACHINE -->
-  <section class="card" id="machineCard">
-    <h2><span class="step">3</span>Machine</h2>
-    <div class="row">
-      <select id="mkind"><option value="sim">Simulation</option><option value="usb">Robot (Arduino over USB, webcam)</option><option value="hil">Hardware-in-the-loop (real motion, simulated batter)</option></select>
-    </div>
-    <p class="hint" id="plantNote">Simulated dispenser: the Rev G5 carriage. A peristaltic pump on the carriage, fed from the
-      bottle on its deck, pushes batter to a nozzle fixed above the pan (no Z axis: you set the robot's height by hand).</p>
-    <div class="row"><input id="port" list="portList" placeholder="Arduino's port: /dev/cu.usbmodem1101 or COM3"><datalist id="portList"></datalist><button id="connect" class="ghost">Connect</button></div>
-    <div class="row"><button id="calibrate" class="ghost" title="The machine pipes 9 batter dots into the pan so the camera can map pixels to millimetres. Do it once after mounting the camera or changing the leg height.">Calibrate camera</button><span id="calNote" class="hint"></span></div>
-    <nav class="tabs small" id="imgTabs">
-      <button data-img="live" class="on">Camera</button><button data-img="overlay">Target vs actual</button><button data-img="served">Served (sim)</button>
-    </nav>
-    <div class="imgWrap"><img id="camImg" alt="camera"><p id="imgNote" class="hint"></p></div>
-    <div class="row"><button id="clearGriddle" class="ghost" title="Remove the last pancake and its results">Clear griddle</button></div>
-    <div id="result" class="result"></div>
-    <ol id="events" class="events" reversed></ol>
-  </section>
-
-  <!-- LEARNING -->
-  <section class="card wide" id="learnCard">
-    <h2><span class="step">↻</span>Iterative learning</h2>
-    <p class="hint">Every pancake is a trial: the camera measures line width and position along every stroke and the
-      per-class model updates. Score = 50% shape match (F1) + 30% line-width accuracy + 20% fill coverage.</p>
-    <div id="charts" class="charts"></div>
-    <div class="row">
-      <select id="trainCls"><option value="text">Train: letters &amp; numbers</option><option value="shape">Train: shapes</option><option value="logo">Train: logos</option><option value="all">Train: all classes</option></select>
-      <input id="trainN" type="number" min="1" max="50" value="6" title="pancakes per class">
-      <button id="train" class="primary">Train</button>
-      <button id="resetLearn" class="ghost">Reset learning</button>
-    </div>
-    <div id="thetaTable"></div>
-  </section>
-</div>
-<!-- ============================================================ 3. COMBINED (gantry driven by the simulated job) -->
-<div class="mview" id="view-combined">
-  <div class="mhead">
-    <div>
-      <h1>Design → motion → camera → learning</h1>
-      <p class="sub">The prototype gantry, carrying the Rev G5 batter carriage, driven by the same G-code the simulator runs.
-        Batter appears where the simulated pump put it, the camera photographs each layer, and the learner scores the
-        pancake and corrects the next one.</p>
-    </div>
-    <span class="stamp" id="c-stamp">nothing loaded</span>
   </div>
-  <div class="mgrid">
-    <div class="mcol">
+
+  <div class="simgrid">
+    <section class="card robot" id="robotCard">
+      <h2>Robot <small>same G-code as the real machine</small></h2>
       <div class="stage" id="c-stage">
         <canvas aria-label="3D model of the machine drawing the current pancake"></canvas>
         <div class="labels"></div>
@@ -191,13 +93,13 @@
           <button data-cam="front" aria-pressed="false">Front</button>
           <button data-cam="side" aria-pressed="false">Side</button>
           <button data-cam="top" aria-pressed="false">Top</button>
-          <button class="t-labels" aria-pressed="true">Labels</button>
+          <span class="gap"></span>
           <button id="c-t-path" aria-pressed="false" title="Commanded nozzle path while dispensing">Toolpath</button>
           <button id="c-t-ghost" aria-pressed="false" title="Make the frame see-through to watch the pan">See-through</button>
         </div>
+        <button class="t-fs" title="Full screen" aria-label="Full screen" aria-pressed="false">⤢</button>
         <div class="hud" id="c-hud" aria-live="polite"></div>
       </div>
-
       <div class="player">
         <button id="c-play" class="primary" disabled>▶ Play</button>
         <div class="timeline" id="c-timeline" role="slider" tabindex="0" aria-label="Playback position"
@@ -208,69 +110,99 @@
           <option value="10" selected>10×</option><option value="25">25×</option><option value="50">50×</option>
         </select>
       </div>
-
-      <section class="card flowcard">
-        <div class="row between flowhead">
-          <h2>Dispenser flow</h2>
-          <span class="legend"><i class="dash"></i>pump command <i style="background:var(--accent)"></i>batter out of the nozzle</span>
-        </div>
+      <ol class="steps" id="c-steps"></ol>
+      <dl class="kv now" id="c-now"></dl>
+      <div class="flow">
+        <div class="row between"><h3>Dispenser flow</h3>
+          <span class="legend"><i class="dash"></i>pump command <i style="background:var(--accent)"></i>batter out of the nozzle</span></div>
         <canvas id="c-flow" aria-label="Pump command and batter flow around the playhead"></canvas>
-        <p class="hint">Batter lands a moment after the pump pushes: the pump tubing stores a little pressure, and the batter
-          falls from the fixed nozzle to the pan. It keeps coming briefly after the pump stops, and the two rollers make it
-          pulse. The learned flow model shapes the pump command so the bead comes out even. Negative = suck-back.</p>
-      </section>
-
-      <div class="pair">
-        <section class="card">
-          <p class="eyebrow">Camera check</p>
-          <h2>Target vs actual</h2>
-          <div class="imgWrap"><img id="c-img" alt="Target lines (green) against the batter the camera found (red)"><p id="c-imgNote" class="hint">no pancake yet</p></div>
-          <div id="c-result" class="result"></div>
-        </section>
-        <section class="card">
-          <p class="eyebrow">Iterative learning</p>
-          <h2>Score per pancake</h2>
-          <div id="c-charts" class="charts"></div>
-        </section>
+        <p class="hint">Batter lands a moment after the pump pushes and keeps coming briefly after it stops; the learned model shapes the command so the line comes out even.</p>
       </div>
-    </div>
+    </section>
 
-    <aside class="mrail">
-      <section class="card">
-        <p class="eyebrow">This pancake</p>
-        <h2 id="c-title">–</h2>
-        <p class="hint" id="c-src"></p>
-        <div class="row">
-          <select id="c-mode" title="How this pancake is used for learning">
-            <option value="class">Learn for this art class</option>
-            <option value="repeat">Perfect this exact design (repeat)</option>
-            <option value="off">Don't learn</option>
-          </select>
-          <button id="c-make" class="primary">Make it!</button>
-        </div>
-        <div class="row">
-          <button id="c-plan" class="ghost" title="Show the motion for the design on tab 1 without making it">Planned motion</button>
-          <button id="c-train" class="ghost" title="Make 6 training pancakes of this art class">Train 6 more</button>
-        </div>
-        <label class="chk"><input type="checkbox" id="c-auto" checked> play each new pancake automatically</label>
-        <p class="hint">Change the design on tab 1. <b>Make it!</b> runs the whole loop: draw each layer, photograph it,
-          measure every line, update the learned flow model.</p>
-      </section>
+    <section class="card" id="designCard">
+      <h2>Design <button id="startOver" class="link" title="Clear text, shapes, logo, drawing and description">Start over</button></h2>
+      <nav class="tabs seg" id="designTabs">
+        <button data-tab="describe" class="on">Describe</button><button data-tab="text">Text</button>
+        <button data-tab="shapes">Shapes</button><button data-tab="logo">Logo</button><button data-tab="draw">Draw</button>
+      </nav>
 
-      <section class="card">
-        <p class="eyebrow">Now</p>
-        <ol class="steps" id="c-steps"></ol>
-        <dl class="kv" id="c-now"></dl>
-      </section>
+      <div class="tab on" id="tab-describe">
+        <label for="prompt">Tell the machine what you want</label>
+        <textarea id="prompt" rows="2" placeholder="e.g. I want a birthday pancake for Bob"></textarea>
+        <button id="interpret" class="sm">Interpret</button>
+        <p id="intentNote" class="note"></p>
+      </div>
 
-      <section class="card">
-        <p class="eyebrow">Fits the frame?</p>
-        <h2>G-code vs the prototype's travel</h2>
-        <ul class="issues" id="c-fit"></ul>
-      </section>
-    </aside>
+      <div class="tab" id="tab-text">
+        <label>Up to three lines (letters, numbers, ! ? . , ' - + &amp; # ♥)</label>
+        <input class="tline" maxlength="14" placeholder="HAPPY">
+        <input class="tline" maxlength="14" placeholder="BIRTHDAY">
+        <input class="tline" maxlength="14" placeholder="BOB">
+      </div>
+
+      <div class="tab" id="tab-shapes">
+        <div id="shapeGrid" class="shapegrid"></div>
+        <div id="iconList"></div>
+      </div>
+
+      <div class="tab" id="tab-logo">
+        <label for="file">Upload a logo or simple image (dark artwork on a light background works best)</label>
+        <input type="file" id="file" accept="image/*">
+        <div class="row"><label class="chk"><input type="checkbox" id="logoFill" checked> fill solid areas</label>
+          <label class="chk"><input type="checkbox" id="logoInvert"> light artwork on dark</label>
+          <button id="logoRemove" class="ghost">remove</button></div>
+        <img id="logoThumb" alt="" class="thumb hidden">
+      </div>
+
+      <div class="tab" id="tab-draw">
+        <label>Draw inside the circle (each stroke becomes one line of batter)</label>
+        <canvas id="drawCanvas" width="300" height="300"></canvas>
+        <div class="row"><button id="drawUndo" class="ghost">undo</button><button id="drawClear" class="ghost">clear</button></div>
+      </div>
+
+      <div class="bigprev"><svg id="preview" viewBox="0 0 100 100" role="img" aria-label="design preview"></svg></div>
+      <div id="stats" class="stats"></div>
+      <ul id="warnings" class="warnings"></ul>
+      <div class="row">
+        <select id="pshape" aria-label="Pancake shape"></select>
+        <label class="size" for="size">Size <b id="sizeVal">150 mm</b><input type="range" id="size" min="80" max="200" step="5" value="150"></label>
+      </div>
+      <div class="row">
+        <select id="mode" title="How this pancake is used for learning" aria-label="Learning mode">
+          <option value="class">Learn for this art class</option>
+          <option value="repeat">Perfect this exact design (repeat)</option>
+          <option value="off">Don't learn</option>
+        </select>
+        <button id="make" class="primary big">Make it!</button>
+      </div>
+    </section>
   </div>
-</div>
+
+  <div class="learnrow">
+    <section class="card">
+      <h2>Camera check <small>target vs actual</small></h2>
+      <nav class="tabs seg small" id="imgTabs">
+        <button data-img="overlay" class="on">Target vs actual</button><button data-img="live">Camera</button><button data-img="served">Served (sim)</button>
+      </nav>
+      <div class="imgWrap"><img id="camImg" alt="Camera image of the pancake"><p id="imgNote" class="hint"></p></div>
+      <p class="hint">green = planned · red = where the batter landed. The griddle is seen mirrored: art is piped backwards so it reads right once flipped.</p>
+    </section>
+    <section class="card">
+      <h2>Iterative learning <small>score per pancake</small></h2>
+      <div id="charts" class="charts"></div>
+      <div class="row">
+        <select id="trainCls" aria-label="Art class to train"><option value="text">Train: letters &amp; numbers</option><option value="shape">Train: shapes</option><option value="logo">Train: logos</option><option value="all">Train: all classes</option></select>
+        <input id="trainN" type="number" min="1" max="50" value="6" title="pancakes per class" aria-label="Pancakes per class">
+        <button id="train" class="primary">Train</button>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Results <small>last 5 pancakes</small></h2>
+      <div id="results" class="tiles"></div>
+      <p id="resultsNote" class="hint"></p>
+    </section>
+  </div>
 </section>
 
 <section id="page-design" class="page" role="tabpanel" hidden>

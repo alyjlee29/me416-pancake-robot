@@ -250,3 +250,12 @@ def test_home_page(client):
     assert 'id="team"' in html and 'id="homeTitle"' in html and "/static/home.js" in html
     assert "© 2026 Pancake Decorator" in html
     assert client.get("/static/home.js").status_code == 200
+
+
+def test_sim_page(client):
+    html = client.get("/").text
+    for i in ("c-stage", "preview", "make", "moreMenu", "results", "camImg", "charts"):
+        assert f'id="{i}"' in html, i
+    for i in ("c-make", "c-fit", "c-img", "thetaTable", "events", "mirror", "plantNote", "view-learn", "view-combined"):
+        assert f'id="{i}"' not in html, i
+    assert html.count('class="t-fs"') >= 1
