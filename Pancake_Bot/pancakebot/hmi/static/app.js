@@ -173,6 +173,7 @@ $("#stop").onclick = () => api("/api/stop", {}).catch(e => showToast(e.message))
 // ------------------------------------------------------------ lock strip and messages
 // What the running job is, from the newest start event, and how far along it is (null: unknown).
 function jobLabel(events) {
+  let calibrated = false;
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i], after = events.slice(i + 1);
     if (e.stage === "start") {
@@ -184,7 +185,8 @@ function jobLabel(events) {
       const n = e.trials, k = after.filter(x => x.stage === "train").length;
       return {text: `Training ${n} ${e.cls} pancake${n === 1 ? "" : "s"}` + (k < n ? ` · ${k + 1} of ${n}` : ""), frac: n ? k / n : null};
     }
-    if (e.stage === "calibrating") return {text: "Calibrating camera", frac: null};
+    if (e.stage === "calibrated") calibrated = true;         // a newer "calibrated": calibration is over
+    if (e.stage === "calibrating" && !calibrated) return {text: "Calibrating camera", frac: null};
   }
   return {text: "Working…", frac: null};
 }
@@ -212,13 +214,19 @@ function showToast(msg, kind = "err") {
 $("#toastX").onclick = () => { $("#toast").hidden = true; };
 // only news is shown: the first poll records what was already there
 let seenError, seenEventT = null;
+// Errors are toasted from their events, so the same failure twice in a row (faster than a poll) shows both times.
 function toastNews(s) {
-  if (seenError !== undefined && s.error && s.error !== seenError) showToast(s.error, "err");
-  seenError = s.error;
   const evs = s.events || [];
+  let erred = false;
   if (seenEventT !== null)
-    for (const e of evs)
-      if (e.t > seenEventT && e.message && (e.stage === "warning" || (e.stage === "pan" && !e.found))) showToast(e.message, "warn");
+    for (const e of evs) {
+      if (!(e.t > seenEventT) || !e.message) continue;
+      if (e.stage === "error") { showToast(e.message, "err"); erred = true; }
+      else if (e.stage === "warning" || (e.stage === "pan" && !e.found)) showToast(e.message, "warn");
+      else if (e.stage === "calibrated") showToast(e.message, "info");     // may say "Wipe the dots out of the pan."
+    }
+  if (!erred && seenError !== undefined && s.error && s.error !== seenError) showToast(s.error, "err");   // no event: still show it
+  seenError = s.error;
   if (evs.length) seenEventT = evs[evs.length - 1].t; else if (seenEventT === null) seenEventT = 0;
 }
 $("#gcode").onclick = async () => {

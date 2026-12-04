@@ -137,3 +137,13 @@ def test_line_error_is_mean_abs_lateral():
     assert m.line_err_mm == pytest.approx(0.75)          # NaN and invalid samples skipped
     assert m.summary()["line_err_mm"] == 0.75
     assert finalize(TrialMeasurement()).line_err_mm is None
+
+
+def test_stopped_pancake_is_not_a_result():
+    from pancakebot.learning.learner import Learner
+    from pancakebot.vision.metrics import TrialMeasurement
+    L = Learner(path=None)
+    L.update_from_trial(None, TrialMeasurement(), "off", record=False)     # STOP pressed: not a finished pancake
+    assert L.data["machine"]["history"] == []
+    L.update_from_trial(None, TrialMeasurement(), "off")                   # "Don't learn": still a result
+    assert len(L.data["machine"]["history"]) == 1

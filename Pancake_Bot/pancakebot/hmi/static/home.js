@@ -13,15 +13,26 @@
   const home = document.getElementById("page-home"), title = document.getElementById("homeTitle");
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // ---------------------------------------------------------- team names: two copies scroll as one loop
-  const team = document.getElementById("team");
+  // ---------------------------------------------------------- team names: two equal copies scroll as one loop;
+  // each copy repeats the names until it is at least as wide as the strip, so there is never a gap or a jump
+  const team = document.getElementById("team"), strip = team.parentElement;
   const names = [...team.querySelectorAll("li")].map(li => li.textContent.trim()).filter(Boolean);
   const track = document.createElement("div"); track.className = "track";
-  for (let i = 0; i < 2; i++) {
-    const row = document.createElement("span"), b = document.createElement("b");
-    b.textContent = "Team"; row.append(b, names.join("  ·  ")); track.appendChild(row);
-  }
-  team.hidden = true; team.parentElement.appendChild(track);
+  team.hidden = true; strip.appendChild(track);
+  let builtFor = 0;
+  const buildMarquee = () => {
+    const w = strip.clientWidth;
+    if (!w || w === builtFor || !names.length) return;      // hidden, unchanged, or no names
+    builtFor = w; track.textContent = "";
+    const copy = document.createElement("span"); copy.className = "copy"; track.appendChild(copy);
+    do {
+      const row = document.createElement("span"), b = document.createElement("b");
+      b.textContent = "Team"; row.append(b, names.join("  ·  ")); copy.appendChild(row);
+    } while (copy.offsetWidth < w && copy.children.length < 30);
+    track.appendChild(copy.cloneNode(true));
+    track.style.animationDuration = `${Math.max(8, copy.offsetWidth / 28)}s`;   // ≈28 px/s at any width
+  };
+  new ResizeObserver(buildMarquee).observe(strip);
 
   // ---------------------------------------------------------- pancake outlines, resampled so any two can blend
   const TAU = Math.PI * 2, dense = f => Array.from({length: 720}, (_, i) => f(i / 720 * TAU));

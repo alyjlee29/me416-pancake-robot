@@ -278,3 +278,12 @@ def test_about_page(client):
     assert "How it works" in html and "Using the simulation" in html and "/static/img/robot.png" in html
     r = client.get("/static/img/robot.png")
     assert r.status_code == 200 and r.content[:4] == b"\x89PNG"
+
+
+def test_dont_learn_pancakes_count_in_results(client):
+    """"Don't learn" still makes a pancake: Results must include it (repeatability is measured with learning off)."""
+    client.post("/api/run", json={"spec": {"text_lines": ["HI"], "diameter_mm": 100}, "mode": "off"})
+    wait_idle(client)
+    last = client.get("/api/status").json()["last"]
+    t = client.get("/api/learning").json()["trials"]
+    assert len(t) == 1 and t[0]["score"] == pytest.approx(last["score"], abs=0.1)
