@@ -23,23 +23,25 @@ let INFO = null, SHAPES = {}, lastDesign = null, imgTab = "live";
 const spec = {text_lines: [], icons: [], image_id: null, logo_filled: true, logo_invert: false,
               freehand: [], pancake_shape: "circle", diameter_mm: 150, explanation: "", title: ""};
 
-// ------------------------------------------------------------ pages (top-level tabs)
-// 1 Iterative learning (this file), 2 Mechanical motion and 3 Combined (motion.js, 3D).
-// The page is kept in the URL hash so a reload or a shared link opens the same tab.
-const PAGES = {learning: "view-learn", mechanics: "view-motion", combined: "view-combined"};
-let page = "learning";
+// ------------------------------------------------------------ pages
+// Home, About, Sim (design + 3D replay + learning) and Design (3D robot, motion.js). The page is in the
+// URL hash, so reloads, links and the Back button work; old tab links still land on the right page.
+const PAGES = {home: "page-home", about: "page-about", sim: "page-sim", design: "page-design"};
+const LEGACY = {learning: "sim", combined: "sim", mechanics: "design"};
+let page = "home";
 function showPage(name) {
-  if (!PAGES[name]) name = "learning";
+  name = LEGACY[name] || name;
+  if (!PAGES[name]) name = "home";
   page = name;
   for (const [k, id] of Object.entries(PAGES)) $("#" + id).hidden = k !== name;
-  $$("#pageTabs button").forEach(b => {
-    b.setAttribute("aria-selected", String(b.dataset.page === name));
-    if (b.dataset.page === name) b.scrollIntoView({block: "nearest", inline: "nearest"});   // narrow screens
-  });
-  if (location.hash.slice(1) !== name && (location.hash || name !== "learning")) history.replaceState(null, "", "#" + name);
+  $("#banner").hidden = name === "home";
+  $$("#pageTabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.page === name)));
+  if (location.hash.slice(1) !== name && (location.hash || name !== "home")) history.replaceState(null, "", "#" + name);
   document.dispatchEvent(new CustomEvent("pb:page", {detail: name}));
 }
-$$("#pageTabs button").forEach(b => b.onclick = () => showPage(b.dataset.page));
+const go = name => { if (name === page) return; location.hash = name; };     // hashchange -> showPage
+$$("#pageTabs button").forEach(b => b.onclick = () => go(b.dataset.page));
+document.addEventListener("click", e => { const g = e.target.closest("[data-go]"); if (g) { e.preventDefault(); go(g.dataset.go); } });
 window.addEventListener("hashchange", () => showPage(location.hash.slice(1)));
 
 // ------------------------------------------------------------ tabs
@@ -245,7 +247,7 @@ async function poll() {
       $("#plantNote").hidden = kind === "usb";
     }
     $("#machinePill").textContent = `${{sim: "simulation", hil: "HIL", hardware: "robot (Arduino)"}[m.kind] || m.kind}${m.plant ? " · " + (PLANT_NAMES[m.plant] || m.plant.replace(/_/g, " ")) : ""}${m.state ? " · " + m.state : ""}${s.busy ? " · working" : ""}${m.paused ? " · paused at the robot: press Start on it to continue" : ""}${m.warning ? " · GRBL settings differ from machine.json" : ""}`;
-    $("#machinePill").classList.toggle("busy", s.busy);
+    $("#machinePill").parentElement.classList.toggle("busy", s.busy);
     $("#make").disabled = $("#train").disabled = $("#clearGriddle").disabled = s.busy;
     $("#staleBanner").classList.toggle("hidden", !s.server_stale);
     $("#calibrate").disabled = s.busy;
@@ -330,7 +332,6 @@ showPage(location.hash.slice(1));
 (async () => {
   INFO = await api("/api/info");
   SHAPES = await api("/api/shapes");
-  $("#llmPill").textContent = INFO.llm ? "LLM: Claude" : "LLM: offline parser";
   $("#pshape").innerHTML = ["circle", "none", ...INFO.shapes].map(s => `<option value="${esc(s)}">${s === "none" ? "none (decoration only)" : esc(s)}</option>`).join("");
   for (const n of INFO.shapes) {
     const b = document.createElement("button"); b.title = `add ${n}`; b.appendChild(shapeIcon(n));
@@ -340,5 +341,5 @@ showPage(location.hash.slice(1));
   }
   syncInputs(); preview(); refreshLearning(); refreshImage(); poll();
   const q = new URLSearchParams(location.search).get("prompt");    // e.g. a QR code at a demo table
-  if (q) { $("#prompt").value = q; $("#interpret").click(); }
+  if (q) { showPage("sim"); $("#prompt").value = q; $("#interpret").click(); }
 })();

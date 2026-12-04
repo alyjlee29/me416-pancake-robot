@@ -921,8 +921,8 @@ class Combined {
 // ------------------------------------------------------------ page switching
 let mech = null, comb = null, combFailed = false;
 function onPage(p) {
-  if (p === "mechanics") { mech ||= initMechanics(); mech?.show(); } else mech?.hide();
-  if (p === "combined") {
+  if (p === "design") { mech ||= initMechanics(); mech?.show(); } else mech?.hide();
+  if (p === "sim") {
     if (!comb && !combFailed) {
       try { comb = new Combined(); } catch (e) { combFailed = true; webglFailed($("#c-stage"), e); }
     }

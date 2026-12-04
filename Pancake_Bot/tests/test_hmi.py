@@ -229,3 +229,17 @@ def test_learning_reads_old_history(tmp_path, monkeypatch):
         {"machine": {"offset_mm": [0, 0], "history": [{"t": 0, "offset_meas": None}]}}))
     c = TestClient(server.create_app(), base_url="http://127.0.0.1:8000")
     assert c.get("/api/learning").json()["trials"] == [{"score": None, "line_err_mm": None, "width_err": None}]
+
+
+def test_pages_served(client):
+    html = client.get("/").text
+    for i in ("page-home", "page-about", "page-sim", "page-design", "pageTabs", "banner"):
+        assert f'id="{i}"' in html, i
+    assert "fonts.googleapis.com" in html and "<title>Pancake Decorator</title>" in html
+    assert 'id="llmPill"' not in html
+
+
+def test_page_files_are_revalidated(client):
+    """After a code update the browser must not run a cached old app.js/motion.js against the new page."""
+    for path in ("/", "/static/app.js", "/static/motion.js", "/static/style.css"):
+        assert "no-cache" in client.get(path).headers.get("cache-control", ""), path
