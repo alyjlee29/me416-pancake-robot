@@ -80,7 +80,7 @@ class GcodeConfig:
     # Empty: the app uses the Arduino it finds, if exactly one is plugged in.
     port: str = ""
     baudrate: int = 115200          # GRBL 1.1's speed
-    valve_open: str = ""            # optional shut-off valve, e.g. "M8" (GRBL's coolant pin, A3)
+    valve_open: str = ""            # optional shut-off valve, e.g. "M8" (GRBL's coolant output; pin TODO)
     valve_close: str = ""           # e.g. "M9"
     # GRBL homes X and Y to the front-left switches; never the pump. "" = no limit switches fitted yet:
     # the app only unlocks GRBL and takes the gantry's current position as the origin.

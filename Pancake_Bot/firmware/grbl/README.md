@@ -4,7 +4,7 @@ The robot's motion controller is an **Arduino Uno with a CNC Shield V3**, runnin
 runs the app and sends G-code to it over the USB cable. A USB webcam on the laptop watches the pan.
 
 GRBL on the Uno has three axes: **X**, **Y** and **Z**. Rev G5 has no nozzle lift, so the batter pump runs on Z.
-The two Y motors share the Y output.
+How the motors, switches and buttons are wired is still **TODO** (section 2).
 
 ## 1. Flash GRBL with two edits (once)
 
@@ -32,46 +32,36 @@ To check the build, open the Serial Monitor at 115200 baud and send `$I`. The `[
 a `Z` (for example `[OPT:VZ,15,128]`). Close the Serial Monitor afterwards, because only one program can use
 the port at a time.
 
-## 2. Wire the CNC Shield V3
+## 2. Wiring: TODO
 
-| Shield | Connect |
-|---|---|
-| X driver | X motor (it rides on the left Y carriage) |
-| Y driver | left Y motor |
-| A driver | right Y motor. Set the two clone jumpers next to the A driver to **Y** (STEP and DIR), so it copies the Y motor |
-| Z driver | batter pump motor |
-| X end-stop pins (D9) | X home switch, at the left end of the X beam |
-| Y end-stop pins (D10) | Y home switch, at the front |
-| Hold (A1) | **Stop** button: pauses mid-stroke, nothing is lost |
-| Resume (A2) | **Start** button: carries on after Stop |
-| Abort (A0) | **E-stop**: GRBL stops and resets. Also wire the E-stop to cut the motors' power supply |
+> **TODO: fill this in from the wiring schematic.** No pins are decided yet. Still to write down:
+>
+> * which driver each motor is on: X, the two Y motors, the batter pump
+> * whether the two Y motors share one driver output, or GRBL drives them separately (see below)
+> * where the X and Y home switches connect, how many Y switches there are, and whether they are normally
+>   open or normally closed
+> * where the Stop, Start and E-stop buttons connect, if they go to the Arduino at all
+> * the stepper drivers (A4988, DRV8825, ...) and their microstepping jumpers
 
-* Switches and buttons are **normally open, between the pin and GND**. GRBL uses the Uno's internal pull-ups.
-  For normally-closed limit switches, set `gcode.limit_pins_invert` to `true`.
-* Microstepping: with A4988 drivers and all three jumpers under each driver fitted (1/16 steps), the numbers in
-  `machine.json` are right: 80 steps/mm for X and Y (GT2 belt, 20-tooth pulleys), and 3200 steps per pump turn.
-  DRV8825 drivers with all three jumpers fitted run 1/32 steps, so double `gcode.xy_steps_per_mm` and
-  `gcode.pump_steps_per_unit`.
-* **Before the first long move**, check that both Y motors turn the same way. Jog Y a few millimetres with the
-  belts off, or watch closely. If the right one turns backwards, swap one coil pair in its cable.
-* With one Y switch, square the gantry by hand once. `$1=255` keeps the motors powered, so it stays square.
+GRBL decides which Arduino pin does what in its own source (`cpu_map.h`). Nothing in section 1 changes a pin:
+the two `config.h` edits only change homing. So once the schematic is ready, check it against GRBL's pin map
+for the Uno. If it uses other pins, the wiring or `cpu_map.h` has to change before flashing.
 
-### Optional: a gantry that squares itself
+Whatever the pins, the app expects:
 
-GRBL 1.1h can home each Y motor to its own switch. This is what the old ESP32 design did. Make these extra
-edits to `config.h` before step 1.4:
+* the batter pump on GRBL's **Z** axis, with no switch (it never homes)
+* home switches for **X and Y**, at the **front-left** corner
+* both Y motors turning the same way. Check this before the first long move: jog Y a few millimetres with the
+  belts off, or watch closely
+* 1/16 microstepping, which `machine.json` assumes: 80 steps/mm for X and Y (GT2 belt, 20-tooth pulleys) and
+  3200 steps per pump turn. With other drivers or jumpers, scale `gcode.xy_steps_per_mm` and
+  `gcode.pump_steps_per_unit`
 
-```c
-#define ENABLE_DUAL_AXIS                        // remove the //
-#define DUAL_AXIS_SELECT  Y_AXIS                // was X_AXIS
-// #define DUAL_AXIS_CONFIG_PROTONEER_V3_51     // comment out
-#define DUAL_AXIS_CONFIG_CNC_SHIELD_CLONE       // remove the //
-// #define VARIABLE_SPINDLE                     // comment out: this shield layout can't have it (no spindle here anyway)
-```
+### A gantry that squares itself (TODO: depends on the wiring)
 
-Then move the A driver's two clone jumpers from Y to **D12 / D13**, and wire the right Y switch to the shield's
-**Z end-stop pins**. Z has no switch of its own, because it is the pump. Both Y switches must trigger when the
-gantry is square.
+With one Y switch, square the gantry by hand once. `$1=255` keeps the motors powered, so it stays square.
+With a switch on each side of Y, GRBL 1.1h can square the gantry at every homing (`ENABLE_DUAL_AXIS` in
+`config.h`). That option moves pins, so its `config.h` edits get written here once the wiring is known.
 
 ## 3. Write the settings (once, and whenever machine.json changes)
 
@@ -116,8 +106,7 @@ so it still works if the laptop crashes, the cable comes out or a bad line is se
 * **Soft limits:** GRBL refuses any move outside the travel in `machine.json`. This is a second check behind
   the app's own. After a limit alarm GRBL ignores everything until it is reset, so the app resets it before
   it homes again.
-* **Buttons:** *Stop* pauses and *Start* resumes; the app waits for as long as it is paused. *E-stop* resets
+* **Buttons** (if they are wired to the Arduino; TODO, section 2): *Stop* pauses and *Start* resumes; the app waits for as long as it is paused. *E-stop* resets
   GRBL. If that happens mid-move, the app ends the job with a message and homes again next time.
-* **No valve** on Rev G5, so the pump reverses to stop drips. A pinch valve could go on GRBL's coolant pin
-  (A3, labelled *CoolEn*; A4 with the self-squaring build): set `gcode.valve_open` to `M8` and
-  `gcode.valve_close` to `M9`.
+* **No valve** on Rev G5, so the pump reverses to stop drips. A pinch valve could go on GRBL's coolant output
+  (pin TODO, section 2): set `gcode.valve_open` to `M8` and `gcode.valve_close` to `M9`.

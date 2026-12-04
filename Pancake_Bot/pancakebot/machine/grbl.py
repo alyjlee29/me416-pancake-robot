@@ -8,7 +8,7 @@ even if the laptop crashes, the USB cable comes out or the app sends a bad line:
   * homing ($22): X and Y to the front-left switches. The pump on Z never homes
   * after power-up it won't move until it has homed (GRBL's homing lock)
   * soft limits ($20): it refuses any move outside the travel in machine.json
-  * Stop / Start / E-stop buttons on the shield's Hold (A1) / Resume (A2) / Abort (A0) pins
+  * the Stop / Start / E-stop buttons, if wired to the Arduino (wiring: TODO, firmware/grbl/README.md)
   * top speeds, accelerations and cornering, the same values the simulator plans with
 
 The laptop keeps the planning, the camera and the learning.

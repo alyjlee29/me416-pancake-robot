@@ -92,7 +92,7 @@ isn't in the CAD file yet.
 | `pancakebot/vision/` | `autocal.py`: marker-free camera calibration (piped batter dots) + pan detection. Also: optional ArUco calibration, batter segmentation (background subtraction), per-stroke width/offset measurement, IoU/F1/fill metrics |
 | `pancakebot/learning/` | Class-level basis-function ILC, pointwise (repeat) ILC, registration ILC, training curricula, extruder system ID |
 | `pancakebot/machine/` | `SimMachine`, `SerialMachine` (G-code to the Arduino over **USB** + the USB webcam), `HILMachine`, `FakeGrbl` (emulates GRBL 1.1 on the Uno, on a pty or TCP), `grbl.py` (the Arduino's GRBL settings, from `machine.json`) |
-| `firmware/grbl/` | [`README.md`](firmware/grbl/README.md): flashing GRBL 1.1h on the Uno with the two `config.h` edits it needs, CNC Shield wiring, buttons. `settings.txt`: the GRBL settings, **generated** from `config/machine.json` by `scripts/grbl_settings.py`, which also writes them to the Arduino: X/Y homing (never the pump), soft limits, top speeds, cornering |
+| `firmware/grbl/` | [`README.md`](firmware/grbl/README.md): flashing GRBL 1.1h on the Uno with the two `config.h` edits it needs; wiring (TODO until the schematic). `settings.txt`: the GRBL settings, **generated** from `config/machine.json` by `scripts/grbl_settings.py`, which also writes them to the Arduino: X/Y homing (never the pump), soft limits, top speeds, cornering |
 | `pancakebot/runner.py` | One pancake = one learning trial (draw layer → photo → measure → … → learn) |
 | `pancakebot/hmi/` | FastAPI server + single-page app with 3 tabs. `motion.py` turns a pancake (or a plan) into the 3D replay: nozzle X/Y/Z, pump vs. nozzle flow, and when batter landed on each spot. `static/motion.js` holds the two 3D tabs |
 | `scripts/` | `experiment.py` (report figures), `grbl_settings.py`, `fake_arduino.py`, `hil_demo.py`, `sysid.py`, `camera_check.py` (`--list` finds the webcam), `export_gcode.py`, `make_markers.py` (only for the optional marker mode) |
@@ -133,14 +133,14 @@ crashes, the cable comes out or the app sends a bad line:
   before its first move (and after any alarm or Stop); it never unlocks it with `$X`.
 * **Soft limits:** it refuses any move outside the travel in `machine.json`, as a second check behind the app's own.
   After a limit alarm GRBL ignores everything until it is reset, so the app resets it before homing again.
-* **Buttons on the robot** (CNC shield pins): *Stop* (Hold) pauses mid-stroke and *Start* (Resume) resumes; the
+* **Buttons on the robot** (wiring: TODO): *Stop* (Hold) pauses mid-stroke and *Start* (Resume) resumes; the
   app waits as long as it's paused. *E-stop* (Abort) resets GRBL (also wire it to cut motor power); mid-move,
   the app ends the job with a message and homes again next time.
 * **Valve (optional):** Rev G5 has none, so the pump reverses to stop drips. A pinch valve can go on GRBL's
   coolant pin (`M8` / `M9`).
 
 To set up the Arduino, follow [`firmware/grbl/README.md`](firmware/grbl/README.md): flash GRBL 1.1h with two
-edits to its `config.h` (stock GRBL would home Z, which is the pump), wire the CNC shield, then write the
+edits to its `config.h` (stock GRBL would home Z, which is the pump), wire it (section 2, still a TODO), then write the
 settings with `python scripts/grbl_settings.py --apply --port <port>`. Do that again whenever `machine.json`
 changes; the app warns when the Arduino's settings differ, and a test fails if `settings.txt` is stale.
 For bring-up before the limit switches are fitted, set `gcode.home_cmd` to `""` and write the settings again:
