@@ -1,23 +1,27 @@
-"""A GRBL 1.1 / FluidNC emulator.
+"""An emulator of the robot's Arduino Uno running GRBL 1.1.
 
 Lets the real streaming code, the HIL loop and the HMI be tested with no
 hardware. Two links:
-  * USB-like: a pseudo-terminal (e.g. /dev/ttys012)
-  * Wi-Fi-like (network=True): a TCP server on localhost, like FluidNC's
-    Telnet port on the ESP32 -> connect to "socket://127.0.0.1:<port>"
-It speaks the GRBL protocol (ok/error acks, 15-block planner buffer, '?'
-status reports with MPos/WCO, '!' / '~' / ctrl-x) and moves a virtual carriage in
-real time (optionally sped up).
+  * USB-like: a pseudo-terminal (e.g. /dev/ttys012), like the Arduino's port
+  * TCP (network=True): a server on localhost -> "socket://127.0.0.1:<port>",
+    for Windows, which has no pseudo-terminals
+It speaks the GRBL protocol (start-up banner, ok/error acks, 15-block planner
+buffer, '?' status reports with MPos/WCO, '!' / '~' / ctrl-x, `$I` build info,
+`$$` settings) and moves a virtual carriage in real time (optionally sped up).
+Like GRBL on the Uno it has three axes, X, Y and Z (the pump): an A word is
+refused with error:20.
 
-Like the real ESP32 with firmware/fluidnc/config.yaml, it starts locked until
-$H (must_home), refuses moves outside the workspace with ALARM:2 (soft limits),
-and the robot's Stop / Start buttons (press()) pause and resume the motion.
+Like the real Arduino with firmware/grbl/settings.txt, it starts locked until
+$H (homing lock), refuses moves outside the workspace with ALARM:2 (soft limits,
+which also keep the pump from running back past where it was at power-up), and
+the robot's Stop / Start / E-stop buttons (press()) pause, resume and reset it.
 """
 from __future__ import annotations
 
 import collections
 import os
 import queue
+import re
 import select
 import socket
 import threading
@@ -27,20 +31,36 @@ import numpy as np
 
 from ..config import MachineConfig
 from ..sim.motion import GcodeParser, trajectory
+from . import grbl
 
 PLANNER_BLOCKS = 15
+BANNER = "\r\nGrbl 1.1h ['$' for help]\r\n"
 
 
 class FakeGrbl:
     def __init__(self, cfg: MachineConfig, speedup: float = 1.0, network: bool = False,
-                 must_home: bool = True, soft_limits: bool = True):
+                 must_home: bool = True, soft_limits: bool = True, build_options: str | None = "VZ",
+                 settings: dict | None = None, tcp_port: int = 0):
+        """build_options: GRBL's `$I` [OPT:] letters ("VZ" = the Pancake Bot build, "V" = stock GRBL,
+        None = GRBL 0.9, which prints no [OPT:] line).
+        settings: the Arduino's EEPROM ($N -> value); default = what scripts/grbl_settings.py writes."""
         if cfg.gcode.dialect != "grbl":
             raise ValueError("FakeGrbl needs cfg.gcode.dialect == 'grbl'")
+        if cfg.gcode.extruder_axis.upper() != "Z":
+            raise ValueError("GRBL on the Arduino Uno has only X, Y and Z: the pump must be on Z")
         self.cfg = cfg
         self.speedup = speedup
         self.network = network
-        self.alarm = must_home          # FluidNC start.must_home: locked until $H (or $X)
+        self.alarm = must_home          # GRBL's homing lock: locked after power-up until $H (or $X)
+        self.critical = False           # after a limit alarm: ignores every line until a reset (ctrl-x)
         self.soft_limits = soft_limits
+        self.build_options = build_options
+        if settings is None:
+            try:
+                settings = {st.num: st.value for st in grbl.settings(cfg)}
+            except ValueError:
+                settings = {}
+        self.settings = dict(settings)
         self.hold = False               # feed hold: Stop button or '!'
         self.gen = 0                    # bumped by a reset, to cancel the move in progress
         self.received: list[str] = []   # every line, for tests
@@ -48,7 +68,7 @@ class FakeGrbl:
         if network:
             self.listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            self.listener.bind(("127.0.0.1", 0))
+            self.listener.bind(("127.0.0.1", tcp_port))
             self.listener.listen(1)
             self.port = f"socket://127.0.0.1:{self.listener.getsockname()[1]}"
             self.master = self.slave = None
@@ -107,20 +127,17 @@ class FakeGrbl:
             pass
 
     def _axes(self, v):
-        """Report axes like FluidNC: X,Y,Z,A when the dispenser is on A."""
-        if self.cfg.gcode.extruder_axis == "Z":
-            return f"{v[0]:.3f},{v[1]:.3f},{v[2]:.5f}"
-        z = self.parser.z if v is self.pos else 0.0
-        return f"{v[0]:.3f},{v[1]:.3f},{z:.3f},{v[2]:.5f}"
+        """Report the three axes like GRBL on the Uno: X, Y and the pump on Z."""
+        return f"{v[0]:.3f},{v[1]:.3f},{v[2]:.3f}"
 
     def press(self, button: str):
-        """A physical button on the robot, wired to the ESP32's control pins."""
-        if button == "stop":            # control.feed_hold_pin
+        """A physical button on the robot, wired to the CNC shield's control pins."""
+        if button == "stop":            # Hold (A1): feed hold
             self.hold = not self.alarm
-        elif button == "start":         # control.cycle_start_pin
+        elif button == "start":         # Resume (A2): cycle start
             self.hold = False
-        elif button == "estop":         # control.estop_pin
-            self._reset(alarm="ALARM:13")
+        elif button == "estop":         # Abort (A0): a reset; mid-move the position is lost -> ALARM:3
+            self._reset()
         else:
             raise ValueError(button)
 
@@ -142,7 +159,7 @@ class FakeGrbl:
                 r, _, _ = select.select([self.listener], [], [], 0.05)
                 if r:
                     self.conn, _ = self.listener.accept()
-                    self._write("\r\nGrbl 3.9 [FluidNC emulator]\r\n")
+                    self._write(BANNER)
                 return b""
             r, _, _ = select.select([self.conn], [], [], 0.05)
             if not r:
@@ -194,8 +211,8 @@ class FakeGrbl:
             else:
                 time.sleep(0.002)
 
-    def _reset(self, alarm: str = "ALARM:3"):
-        """ctrl-x (or the E-stop): drop everything. Mid-move, the position is lost -> alarm."""
+    def _halt(self) -> bool:
+        """Drop every queued line and block. Returns whether it was moving."""
         moving = self.inflight > 0
         self.gen += 1
         self.pending.clear()
@@ -204,18 +221,36 @@ class FakeGrbl:
             with self._ilock:
                 self.inflight -= 1
         self.hold = False
-        self._write("\r\nGrbl 1.1h ['$' for help]\r\n")
-        if moving or alarm != "ALARM:3":
+        return moving
+
+    def _reset(self):
+        """ctrl-x (or the Abort/E-stop button): GRBL restarts. Mid-move the position is lost -> ALARM:3.
+        It stays locked if it was (alarm), and a limit alarm's lock-out ends."""
+        moving = self._halt()
+        self.critical = False
+        self._write(BANNER)
+        if moving:
             self.alarm = True
-            self._write(alarm + "\r\n")
+            self._write("ALARM:3\r\n")
+
+    def _limit_alarm(self, alarm: str):
+        """Hard or soft limit: GRBL stops, reports the alarm, then ignores every line (no ok, no error)
+        until it is reset."""
+        self._halt()
+        self.alarm = self.critical = True
+        self._write(f"{alarm}\r\n[MSG:Reset to continue]\r\n")
 
     def _inside(self, p) -> bool:
+        """GRBL's soft limits with the Pancake Bot build: 0..travel on every axis. The pump's travel
+        ($132) is never reached, but it can't run back past where it was at power-up."""
         W, H = self.cfg.workspace_mm
-        return -1e-6 <= p[0] <= W + 1e-6 and -1e-6 <= p[1] <= H + 1e-6
+        return -1e-6 <= p[0] <= W + 1e-6 and -1e-6 <= p[1] <= H + 1e-6 and p[2] >= -1e-6
 
     def _line(self, line: str):
         self.lines_received += 1
         self.received.append(line)
+        if self.critical:                # waiting for a reset after a limit alarm
+            return
         u = line.upper()
         if u.startswith("$H"):           # homing clears the lock; the carriage goes to the origin
             self.alarm = self.hold = False
@@ -224,17 +259,38 @@ class FakeGrbl:
             self.alarm = False
             self._write("ok\r\n")
             return
+        elif u == "$I":                  # build info: version and compile-time options
+            if self.build_options is None:                          # GRBL 0.9: no [OPT:] line
+                self._write("[0.9j.20160303:]\r\nok\r\n")
+            else:
+                self._write(f"[VER:1.1h.20190825:]\r\n[OPT:{self.build_options},15,128]\r\nok\r\n")
+            return
+        elif u == "$$":                  # settings, as stored in EEPROM
+            self._write("".join(f"${n}={grbl.fmt(n, v)}\r\n" for n, v in sorted(self.settings.items())) + "ok\r\n")
+            return
         elif u.startswith("$"):
+            kv = grbl.parse_setting(u)
+            if kv:
+                n, v = kv
+                if n == 20 and int(v) and not int(self.settings.get(22, 0)):
+                    self._write("error:10\r\n")                     # soft limits need homing on
+                    return
+                self.settings[n] = v
+                if n == 22 and not int(v):
+                    self.settings[20] = 0.0                         # homing off forces soft limits off
             self._write("ok\r\n")
             return
         if self.alarm:
             self._write("error:9\r\n")   # G-code locked out during alarm
             return
+        if re.search(r"A\s*[-+.\d]", u):  # no A axis on the Uno: unsupported word
+            self._write("error:20\r\n")
+            return
         moves = self.parser.parse([u])
         if "G92" in u:                   # work coords now = parser.pos at this machine position
             self.wco = self.plan_mpos - self.parser.pos
         if self.soft_limits and any(not self._inside(mv.p1 + self.wco) for mv in moves):
-            self._reset(alarm="ALARM:2")  # the controller refuses the move and stops
+            self._limit_alarm("ALARM:2")  # the controller refuses the move and stops
             return
         for mv in moves:
             with self._ilock:

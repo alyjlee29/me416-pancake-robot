@@ -11,6 +11,7 @@
 </script>
 </head>
 <body>
+<<<<<<< Updated upstream
 <header>
   <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="19" rx="14" ry="7" fill="var(--light)"/><ellipse cx="16" cy="15" rx="14" ry="7" fill="var(--medium)"/><path d="M9 14 q7 -5 14 0" stroke="var(--dark)" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>
     <span>Pancake Bot</span></div>
@@ -20,6 +21,43 @@
     <button role="tab" data-page="learning" aria-controls="view-learn" aria-selected="true"><span class="step">1</span>Iterative learning</button>
     <button role="tab" data-page="mechanics" aria-controls="view-motion" aria-selected="false"><span class="step">2</span>Mechanical motion</button>
     <button role="tab" data-page="combined" aria-controls="view-combined" aria-selected="false"><span class="step">3</span>Combined</button>
+=======
+<main id="page-home" class="home" role="tabpanel" hidden>
+  <div class="home-center">
+    <div class="home-title-row">
+      <svg id="homePan" viewBox="-1.35 -1.35 2.7 2.7" aria-hidden="true">
+        <ellipse cx="0" cy="1.12" rx="0.95" ry="0.14" fill="rgba(90,50,15,.16)"/>
+        <path class="rim" fill="var(--gold-dk)" d="M0,-0.92A1,1 0 1,1 0,1.08A1,1 0 1,1 0,-0.92Z"/>
+        <path class="top" fill="var(--gold)" d="M0,-1A1,1 0 1,1 0,1A1,1 0 1,1 0,-1Z"/>
+        <path class="hi" fill="var(--light)" opacity=".55" d="M0,-0.72A0.62,0.62 0 1,1 0,0.52A0.62,0.62 0 1,1 0,-0.72Z"/>
+        <rect x="-0.17" y="-0.32" width="0.34" height="0.26" rx="0.05" fill="#fff4c8" stroke="#e8cf7a" stroke-width="0.03" transform="rotate(-12)"/>
+      </svg>
+      <h1 id="homeTitle" aria-label="Pancake Decorator"><span class="face default" aria-hidden="true"><span>Pancake</span><span class="l2">Decorator</span></span></h1>
+    </div>
+    <nav class="home-btns" aria-label="Pages">
+      <button class="hbtn" data-go="about">About</button>
+      <button class="hbtn primary" data-go="sim">Simulation</button>
+      <button class="hbtn" data-go="design">Design</button>
+    </nav>
+  </div>
+  <footer class="home-foot">
+    <div class="names">
+      <!-- Team names: one <li> each. They scroll along the bottom of the Home page. -->
+      <ul id="team"><li>Aryan Kumar</li><li>Jay Shin</li><li>Alyssa Lee</li><li>Dominic Hrobak</li><li>Jackson Shahinfar</li><li>Denzel Martinez</li></ul>
+    </div>
+    <span>© 2026 Pancake Decorator</span>
+  </footer>
+</main>
+
+<header id="banner" class="topbar" hidden>
+  <a class="brand" href="#home" data-go="home"><svg viewBox="-1.2 -1.2 2.4 2.4" aria-hidden="true"><circle r="1" cy=".08" fill="var(--gold-dk)"/><circle r="1" fill="var(--gold)"/><circle r=".6" cy="-.1" fill="var(--light)" opacity=".55"/></svg>
+    <span>Pancake Decorator</span></a>
+  <nav class="pages" id="pageTabs" role="tablist" aria-label="Pages">
+    <button role="tab" data-page="home" aria-controls="page-home" aria-selected="false">Home</button>
+    <button role="tab" data-page="about" aria-controls="page-about" aria-selected="false">About</button>
+    <button role="tab" data-page="sim" aria-controls="page-sim" aria-selected="false">Sim</button>
+    <button role="tab" data-page="design" aria-controls="page-design" aria-selected="false">Design</button>
+>>>>>>> Stashed changes
   </nav>
 </header>
 
@@ -102,11 +140,11 @@
   <section class="card" id="machineCard">
     <h2><span class="step">3</span>Machine</h2>
     <div class="row">
-      <select id="mkind"><option value="sim">Simulation</option><option value="wifi">Robot over Wi-Fi (ESP32)</option><option value="usb">Robot over USB cable</option><option value="hil">Hardware-in-the-loop (real motion, simulated batter)</option></select>
+      <select id="mkind"><option value="sim">Simulation</option><option value="usb">Robot (Arduino over USB, webcam)</option><option value="hil">Hardware-in-the-loop (real motion, simulated batter)</option></select>
     </div>
     <p class="hint" id="plantNote">Simulated dispenser: the Rev G5 carriage. A peristaltic pump on the carriage, fed from the
       bottle on its deck, pushes batter to a nozzle fixed above the pan (no Z axis: you set the robot's height by hand).</p>
-    <div class="row"><input id="port" placeholder="fluidnc.local, 192.168.0.1, or /dev/tty.usbserial-0001"><button id="connect" class="ghost">Connect</button></div>
+    <div class="row"><input id="port" list="portList" placeholder="Arduino's port: /dev/cu.usbmodem1101 or COM3"><datalist id="portList"></datalist><button id="connect" class="ghost">Connect</button></div>
     <div class="row"><button id="calibrate" class="ghost" title="The machine pipes 9 batter dots into the pan so the camera can map pixels to millimetres. Do it once after mounting the camera or changing the leg height.">Calibrate camera</button><span id="calNote" class="hint"></span></div>
     <nav class="tabs small" id="imgTabs">
       <button data-img="live" class="on">Camera</button><button data-img="overlay">Target vs actual</button><button data-img="served">Served (sim)</button>

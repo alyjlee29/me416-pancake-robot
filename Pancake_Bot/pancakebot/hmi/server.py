@@ -54,7 +54,7 @@ mimetypes.add_type("model/gltf-binary", ".glb")
 
 def host_allowed(host_header: str, extra: frozenset[str] = frozenset()) -> bool:
     """The app must be addressed by an IP address, localhost, an mDNS name
-    (pancakebot.local) or a name given with --allow-host. This stops DNS rebinding:
+    (e.g. my-laptop.local) or a name given with --allow-host. This stops DNS rebinding:
     a web page pointing its own domain at this computer to reach the API."""
     try:
         name = (urlsplit("//" + host_header).hostname or "").lower()
@@ -124,33 +124,42 @@ class State:
         self.set_machine("sim")
 
     def set_machine(self, kind: str, address: str = "", plant: str = "rev_g5"):
-        """kind: sim | wifi (ESP32/FluidNC over Wi-Fi) | usb (cable) | hil (real controller, simulated batter)."""
+        """kind: sim | usb (the robot: Arduino over USB + webcam; "hardware" is the same) |
+        hil (the real Arduino moves, batter and camera simulated)."""
         cfg = self.cfg
-        default_addr = {"wifi": cfg.gcode.host, "usb": cfg.gcode.port, "hil": cfg.gcode.host}.get(kind, "")
-        address = (address or default_addr).strip()
-        if kind in ("wifi", "usb", "hil", "hardware") and not address:
-            raise ValueError("enter the machine address (e.g. fluidnc.local) or USB port")
+        if kind not in ("sim", "usb", "hardware", "hil"):
+            raise ValueError(f"unknown machine '{kind}'")
         new = None
         if kind == "sim":
             new = SimMachine(cfg, PlantTruth.preset(plant))
-        elif kind == "hil":
-            from ..machine.hil import HILMachine
-            new = HILMachine(cfg, port=address, truth=PlantTruth.preset(plant))
-            new.connect()
-        elif kind in ("wifi", "usb", "hardware"):
-            from ..machine.serial_machine import SerialMachine
-            new = SerialMachine(cfg, port=address)
-            new.connect()
         else:
-            raise ValueError(kind)
+            from ..machine.serial_machine import SerialMachine, find_arduino
+            address = (address or cfg.gcode.port or find_arduino()).strip()
+            if not address:
+                raise ValueError("pick the Arduino's USB port (e.g. /dev/cu.usbmodem1101 on a Mac, COM3 on Windows)")
+            if isinstance(self.machine, SerialMachine):
+                # One connection per serial port: Windows refuses a second, and on Mac/Linux two readers
+                # would split GRBL's replies. Let go of it first; if connecting fails, simulation is left.
+                self._use(SimMachine(cfg, PlantTruth.preset(plant)))
+            if kind == "hil":
+                from ..machine.hil import HILMachine
+                new = HILMachine(cfg, port=address, truth=PlantTruth.preset(plant))
+            else:
+                new = SerialMachine(cfg, port=address)
+            new.connect()
+        self._use(new)
+
+    def _use(self, new):
+        """Make `new` the connected machine, closing the old one."""
+        cfg = self.cfg
         if self.machine is not None:
             try:
                 self.machine.close()
             except Exception:
                 pass
         self.machine = new
-        # Stores are per machine type (sim / hil / hardware). Wi-Fi and USB are the same robot,
-        # so they share learning and camera calibration. Simulation never edits hardware learning.
+        # Stores are per machine type (sim / hil / hardware), so simulation never edits the robot's
+        # learning or camera calibration.
         self.learner = Learner(path=DATA_DIR / "learned" / f"params_{new.kind}.json")
         self.runner = Runner(new, cfg, self.learner,
                              calib_path=DATA_DIR / "calibration" / f"camera_{new.kind}.json")
@@ -266,7 +275,7 @@ def create_app(cfg: MachineConfig | None = None, allowed_hosts=()) -> FastAPI:
                 "machine": st.machine.status(), "busy": st.busy,
                 "llm": llm_configured(),
                 "widths": {"line": cfg.line_width_mm, "fill": cfg.fill_width_mm},
-                "defaults": {"host": cfg.gcode.host, "usb": cfg.gcode.port},
+                "defaults": {"port": cfg.gcode.port},
                 "calibrated": st.runner.calib is not None or cfg.camera.calibration == "markers",
                 "limits": {"min_d": cfg.min_diameter_mm, "max_d": cfg.max_diameter_mm, "default_d": cfg.default_diameter_mm}}
 
@@ -380,13 +389,19 @@ def create_app(cfg: MachineConfig | None = None, allowed_hosts=()) -> FastAPI:
         return {"ok": True, "physical": st.machine.kind == "hardware"}
 
 
+    @app.get("/api/ports")
+    def ports():
+        """Serial ports on this laptop, Arduino-like ones first, to fill in the Machine port box."""
+        from ..machine.serial_machine import list_ports
+        return {"ports": list_ports()}
+
     @app.post("/api/machine")
     def machine(req: MachineReq):
         if st.busy:
             raise HTTPException(409, "machine is busy")
         try:
             st.set_machine(req.kind, req.address, req.plant)
-        except Exception as e:                  # keep whatever was connected before
+        except Exception as e:                  # the old machine stays, or simulation if its port was released
             raise HTTPException(400, f"could not connect ({req.kind}): {e}")
         st.event({"stage": "machine", "kind": req.kind})
         return st.machine.status()

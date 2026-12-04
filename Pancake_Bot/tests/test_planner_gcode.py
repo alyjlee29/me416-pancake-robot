@@ -42,7 +42,8 @@ def test_grbl_dialect(grbl_cfg):
     d, _ = compose(DesignSpec(text_lines=["HI"]), grbl_cfg)
     lines = full_program(plan(d, grbl_cfg, Learner(path=None)), grbl_cfg)
     txt = "\n".join(lines)
-    assert " A" in txt and " E" not in txt and "G4 P" in txt and "$H" in txt and "M82" not in txt
+    assert "G92 Z0" in txt and " A" not in txt and " E" not in txt and "G4 P" in txt and "$H" in txt \
+        and "M82" not in txt
 
 
 def test_pump_on_z_by_default(cfg):

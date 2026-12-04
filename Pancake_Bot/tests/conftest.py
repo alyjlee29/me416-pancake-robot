@@ -23,6 +23,6 @@ def cfg():
 @pytest.fixture
 def grbl_cfg():
     c = MachineConfig()
-    c.gcode.dialect, c.gcode.extruder_axis, c.gcode.home_cmd = "grbl", "A", "$H"
+    c.gcode.dialect, c.gcode.extruder_axis, c.gcode.home_cmd = "grbl", "Z", "$H"   # GRBL on the Arduino Uno
     c.layer_dwell_s = {"dark": 1.0, "medium": 0.5, "light": 0.0}
     return c

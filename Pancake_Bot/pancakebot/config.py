@@ -1,6 +1,6 @@
 """Machine + process configuration.
 
-Every number the ME team decides (travel, pump, pan, firmware, network, ...)
+Every number the ME team decides (travel, pump, pan, firmware, camera, ...)
 lives here so the software never hard-codes hardware facts.
 Load/save as JSON (config/machine.json).
 
@@ -13,7 +13,11 @@ Rev G5 batter carriage (X_carriage_RevG5_review.pdf, 30 Nov 2026): a peristaltic
 pump fed from a bottle on the deck, and a nozzle fixed 139 mm under the beam.
 There is no Z axis: the customer sets the robot's height by hand so the nozzle
 hovers ~5-7 cm above the pan (ME team, 1 Dec 2026). Still assumed: the pump's
-numbers (lag, mL per turn), the camera mast, and the ESP32 running FluidNC over Wi-Fi.
+numbers (lag, mL per turn) and the camera mast.
+
+Electronics (3 Dec 2026): a laptop runs this app and talks over a USB cable to an
+Arduino Uno with a CNC Shield V3 running GRBL 1.1 (X, Y, and the pump on Z), and a
+USB webcam on the laptop looks down at the pan. No Raspberry Pi, no ESP32, no Wi-Fi.
 
 Machine coordinates (the G-code frame): origin = nozzle with both axes at their
 front-left stops (home), +X to the right, +Y toward the back.
@@ -37,6 +41,7 @@ class ExtruderConfig:
     # Batter volume moved per 1.0 unit of the dispenser axis in G-code.
     # Measure it: run the pump N units of its axis (gcode.extruder_axis) into a measuring cup and divide.
     # 1000 mm^3 = 1 mL per unit is a placeholder (about one rotor turn, if the pump moves ~1 mL/rev).
+    # Change it together with gcode.pump_steps_per_unit, which sets how far the motor turns per unit.
     mm3_per_unit: float = 1000.0
     capacity_mm3: float = 350000.0  # bottle: Rev G5 seats a 60 mm bottle, 131 mm tall (assumed) -> < 370 mL
     prime_mm3: float = 6.0          # pushed before each stroke (fills the nozzle)
@@ -65,20 +70,27 @@ class ZConfig:
 
 @dataclass
 class GcodeConfig:
-    # "grbl" = GRBL-protocol firmware: FluidNC on ESP32 (recommended), grblHAL, GRBL
-    # "marlin" = Marlin (E axis)
+    # "grbl" = GRBL 1.1 on the robot's Arduino Uno (firmware/grbl/README.md)
+    # "marlin" = Marlin (E axis), for trying the software on a 3D-printer board
     dialect: str = "grbl"
-    # Pump motor axis for GRBL/FluidNC (Marlin always uses E). Z: Rev G5 has no nozzle lift, and
-    # 3-axis GRBL on an Arduino has no A. With a Z lift (z.enabled), move the pump to A.
+    # Pump motor axis (Marlin always uses E). Z: Rev G5 has no nozzle lift, and GRBL on the Uno has
+    # only X, Y and Z. A nozzle lift would need a 4-axis controller, with the pump on A.
     extruder_axis: str = "Z"
-    # Connection. Wi-Fi: host + tcp_port (FluidNC Telnet = 23). USB: port = /dev/tty.usbserial-...
-    host: str = "fluidnc.local"
-    tcp_port: int = 23
+    # The Arduino's USB port: /dev/cu.usbmodem1101 (Mac), /dev/ttyACM0 (Linux), COM3 (Windows).
+    # Empty: the app uses the Arduino it finds, if exactly one is plugged in.
     port: str = ""
-    baudrate: int = 115200
-    valve_open: str = ""            # optional shut-off valve, e.g. "M62 P0" (FluidNC digital out on)
-    valve_close: str = ""           # e.g. "M63 P0"
-    home_cmd: str = "$H"            # FluidNC homes the axes listed in its config.yaml (XY, + Z if fitted); never the pump
+    baudrate: int = 115200          # GRBL 1.1's speed
+    valve_open: str = ""            # optional shut-off valve, e.g. "M8" (GRBL's coolant output; pin TODO)
+    valve_close: str = ""           # e.g. "M9"
+    # GRBL homes X and Y to the front-left switches; never the pump. "" = no limit switches fitted yet:
+    # the app only unlocks GRBL and takes the gantry's current position as the origin.
+    home_cmd: str = "$H"
+    # Measured on the robot. scripts/grbl_settings.py --apply writes these into the Arduino's GRBL
+    # settings ($100-$102, $3, $5) together with the travel, speeds and homing above.
+    xy_steps_per_mm: float = 80.0       # 200 steps x 16 microsteps / 40 mm per turn (GT2 belt, 20 teeth)
+    pump_steps_per_unit: float = 3200.0  # MEASURE: 200 x 16 steps per turn, if 1 unit (1 mL) is one turn
+    dir_invert_mask: int = 0            # flip an axis that runs backwards: 1 = X, 2 = Y, 4 = pump
+    limit_pins_invert: bool = False     # False: normally-open switches to GND; True: normally-closed
 
 
 @dataclass
@@ -94,9 +106,8 @@ class PanConfig:
 
 @dataclass
 class CameraConfig:
-    # Image source: "url" = Wi-Fi snapshot camera (ESP32-CAM / XIAO ESP32S3 Sense: http://<cam>/capture),
-    # otherwise a USB webcam at `index` on the computer running the HMI.
-    url: str = ""
+    # The USB webcam on the laptop. A laptop's own camera is usually 0, so the webcam over the
+    # pan is often 1: `python scripts/camera_check.py --list` saves a photo from each camera.
     index: int = 0
     width: int = 1280
     height: int = 960

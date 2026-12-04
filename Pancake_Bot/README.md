@@ -10,14 +10,18 @@ Everything runs today **without the machine**: a physics simulator and a hardwar
 let us build, train and demo while the ME team builds the hardware. When the machine is ready, it is
 the same code with a different backend.
 
+**Hardware:** a laptop runs this app. It sends G-code over a USB cable to an **Arduino Uno with a CNC Shield V3
+running GRBL 1.1** (X, Y, and the batter pump on Z), and a **USB webcam** on the laptop looks down at the pan.
+There is no Raspberry Pi, ESP32 or Wi-Fi link in the robot.
+
 ```
  customer ──► HMI (web app) ──► LLM intent ──► DesignSpec ──► compose ──► planner ──► G-code
                  ▲                (Claude)       (JSON)      (text/shapes/   (mirror,      │
                  │                                            logo/draw)     order, ILC    ▼
                  │                                                           flow model)  Machine
    learning ◄── metrics ◄── segmentation ◄── rectify (ArUco) ◄── camera ◄────────────── ├─ SimMachine   (all simulated)
-   curves        (width, offset, F1, fill)                                              ├─ HILMachine   (real GRBL + simulated batter/camera)
-                                                                                        └─ SerialMachine(real robot)
+   curves        (width, offset, F1, fill)                                              ├─ HILMachine   (real Arduino + simulated batter/camera)
+                                                                                        └─ SerialMachine(real robot: Arduino over USB + webcam)
 ```
 
 ## Quick start (view the simulation)
@@ -25,7 +29,7 @@ the same code with a different backend.
 No hardware needed. Use Python 3.13. From the repo root:
 
 ```bash
-# macOS / Linuxpls
+# macOS / Linux
 cd Pancake_Bot
 python3.13 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m pancakebot.hmi            # then open http://127.0.0.1:8000
@@ -75,7 +79,7 @@ isn't in the CAD file yet.
   Claude library isn't even loaded. Never commit the key.
 * **Demo link:** `http://127.0.0.1:8000/?prompt=I%20want%20a%20birthday%20cake%20for%20Bob` fills in the prompt and interprets it.
 * `python -m pancakebot.hmi --host 0.0.0.0` lets phones and teammates on the same Wi-Fi open
-  `http://<this computer's IP>:8000`. See [Security](#security) first.
+  `http://<this laptop's IP>:8000`. See [Security](#security) first.
 
 ## What's where
 
@@ -87,55 +91,60 @@ isn't in the CAD file yet.
 | `pancakebot/sim/` | G-code motion planner, Rev G5 dispenser dynamics (lag, dead time including the fall from the nozzle, slip, ooze, a pulse per roller pass), batter spreading + browning, synthetic camera with ArUco markers |
 | `pancakebot/vision/` | `autocal.py`: marker-free camera calibration (piped batter dots) + pan detection. Also: optional ArUco calibration, batter segmentation (background subtraction), per-stroke width/offset measurement, IoU/F1/fill metrics |
 | `pancakebot/learning/` | Class-level basis-function ILC, pointwise (repeat) ILC, registration ILC, training curricula, extruder system ID |
-| `pancakebot/machine/` | `SimMachine`, `SerialMachine` (G-code over **Wi-Fi/TCP** or USB + Wi-Fi/USB camera), `HILMachine`, `FakeGrbl` (FluidNC/GRBL emulator on TCP or a pty), `fluidnc.py` (writes the ESP32's FluidNC config) |
-| `firmware/fluidnc/config.yaml` | The ESP32's FluidNC config, **generated** from `config/machine.json` by `scripts/fluidnc_config.py`: X/Y homing + Y squaring (no Z), soft limits, top speeds, Stop/Start/E-stop buttons, optional valve output. Pins are `NO_PIN` until the controller board is chosen |
+| `pancakebot/machine/` | `SimMachine`, `SerialMachine` (G-code to the Arduino over **USB** + the USB webcam), `HILMachine`, `FakeGrbl` (emulates GRBL 1.1 on the Uno, on a pty or TCP), `grbl.py` (the Arduino's GRBL settings, from `machine.json`) |
+| `firmware/grbl/` | [`README.md`](firmware/grbl/README.md): flashing GRBL 1.1h on the Uno with the two `config.h` edits it needs; wiring (TODO until the schematic). `settings.txt`: the GRBL settings, **generated** from `config/machine.json` by `scripts/grbl_settings.py`, which also writes them to the Arduino: X/Y homing (never the pump), soft limits, top speeds, cornering |
 | `pancakebot/runner.py` | One pancake = one learning trial (draw layer → photo → measure → … → learn) |
 | `pancakebot/hmi/` | FastAPI server + single-page app with 3 tabs. `motion.py` turns a pancake (or a plan) into the 3D replay: nozzle X/Y/Z, pump vs. nozzle flow, and when batter landed on each spot. `static/motion.js` holds the two 3D tabs |
-| `scripts/` | `experiment.py` (report figures), `fake_esp32.py`, `hil_demo.py`, `sysid.py`, `camera_check.py`, `export_gcode.py`, `fluidnc_config.py`, `make_markers.py` (only for the optional marker mode) |
+| `scripts/` | `experiment.py` (report figures), `grbl_settings.py`, `fake_arduino.py`, `hil_demo.py`, `sysid.py`, `camera_check.py` (`--list` finds the webcam), `export_gcode.py`, `make_markers.py` (only for the optional marker mode) |
 | `config/machine.json` | **Every hardware fact lives here.** The ME team edits this file, not the code. Travel, park and pan come from the CAD prototype (tab 2) |
 | `docs/PROJECT_PLAN.md` | Approach memo for the professor, survey → decisions, dispenser findings, ME interface contract, 4-week plan |
-| `docs/WIRELESS.md` | Options for getting designs to the ESP32 without a cable (and the camera back) |
-| `docs/CUSTOMER_SETUP.md` | Planned customer experience: each robot hosts the app on its own Raspberry Pi; setup from a phone, step by step, and which Pi to use |
+| `docs/CUSTOMER_SETUP.md` | Planned customer experience with a laptop, a USB cable and a webcam, step by step |
 
 ## Machine backends
 
 | Backend (HMI → Machine) | Motion | Batter + camera | Use it for |
 |---|---|---|---|
 | Simulation | simulated (from the G-code) | simulated: the CAD's 10" pan, the Rev G5 pump on the carriage, camera on a rear mast | developing, training, demos |
-| Robot over Wi-Fi (ESP32) | real: FluidNC on the ESP32, address `pancakebot.local` | real: Wi-Fi snapshot camera (`camera.url`) | the final product. See `docs/WIRELESS.md` |
-| Robot over USB cable | real | real | fallback if Wi-Fi is a problem |
-| Hardware-in-the-loop | **real controller** (or `scripts/fake_esp32.py`) | simulated from the controller's reported positions | bring-up *before batter is loaded* (Wi-Fi link, homing, timing) |
+| Robot (Arduino over USB, webcam) | real: GRBL on the Arduino, on its USB port (`/dev/cu.usbmodem…`, `COM3`) | real: the USB webcam at `camera.index` | the final product |
+| Hardware-in-the-loop | **real Arduino** (or `scripts/fake_arduino.py`) | simulated from GRBL's reported positions | bring-up *before batter is loaded* (USB link, homing, timing) |
+
+The app lists the laptop's serial ports and fills in the Arduino's by itself when exactly one is plugged in.
+When it connects it checks that GRBL is the Pancake Bot build and that its settings match `machine.json`.
 
 **No markers needed.** The camera is calibrated once by letting the machine pipe 9 batter dots
 (**Calibrate camera** in the app). Before every pancake the camera finds the pan, and the design is
 centred in it, because the robot has no base and the pan is never in quite the same spot.
 
 ```bash
-.venv/bin/python scripts/fake_esp32.py          # pretend ESP32 on 127.0.0.1:2323 → HMI: Hardware-in-the-loop, 127.0.0.1:2323
+.venv/bin/python scripts/fake_arduino.py        # pretend Arduino, prints a port like /dev/ttys012 → HMI: Hardware-in-the-loop, that port
+.venv/bin/python scripts/fake_arduino.py --tcp 2323   # Windows: port socket://127.0.0.1:2323
 .venv/bin/python scripts/hil_demo.py --fake     # same idea from the command line
+.venv/bin/python scripts/camera_check.py --list # a photo from each camera: set camera.index to the webcam (a laptop's own camera is usually 0)
 ```
 
-### What the ESP32 does, and what the computer does
+### What the Arduino does, and what the laptop does
 
-The computer (laptop now, the robot's Raspberry Pi later) plans every pancake, runs the camera and does all the
-learning. The ESP32 runs FluidNC with `firmware/fluidnc/config.yaml` and owns the machine's own safety, so it holds
-even if the computer crashes or sends a bad line:
+The laptop plans every pancake, runs the webcam and does all the learning. The Arduino runs GRBL 1.1h with the
+settings in `firmware/grbl/settings.txt`, and owns the machine's own safety, so it holds even if the laptop
+crashes, the cable comes out or the app sends a bad line:
 
-* **Homing:** X and Y go to the front-left stops, and the two Y motors square the gantry on their own switches.
-  There is no Z: the fixed nozzle passes about 20 mm over the pan wall on the way. After power-up it won't move until it has homed. The app homes it
+* **Homing:** X and Y go to the front-left switches; the pump on Z never homes. The fixed nozzle passes about
+  20 mm over the pan wall on the way. After power-up GRBL won't move until it has homed. The app homes it
   before its first move (and after any alarm or Stop); it never unlocks it with `$X`.
 * **Soft limits:** it refuses any move outside the travel in `machine.json`, as a second check behind the app's own.
-* **Buttons on the robot:** *Stop* pauses mid-stroke and *Start* resumes; the app waits as long as it's paused.
-  *E-stop* halts at once (also wire it to cut motor power); the app ends the job with a message and homes again
-  next time.
-* **Valve (optional):** Rev G5 has none, so the pump reverses to stop drips. A pinch valve can go on digital output 0
-  (`M62 P0` / `M63 P0`), switched in step with the motion.
+  After a limit alarm GRBL ignores everything until it is reset, so the app resets it before homing again.
+* **Buttons on the robot** (wiring: TODO): *Stop* (Hold) pauses mid-stroke and *Start* (Resume) resumes; the
+  app waits as long as it's paused. *E-stop* (Abort) resets GRBL (also wire it to cut motor power); mid-move,
+  the app ends the job with a message and homes again next time.
+* **Valve (optional):** Rev G5 has none, so the pump reverses to stop drips. A pinch valve can go on GRBL's
+  coolant pin (`M8` / `M9`).
 
-To set up a controller: `python scripts/fluidnc_config.py`, fill in the `NO_PIN` pins for your board and the
-values marked `MEASURE`, upload the file as `config.yaml` (FluidNC web UI → Files, or `$Xmodem/Receive=config.yaml`
-from FluidTerm), and restart the ESP32. Regenerate it whenever `machine.json` changes; a test fails if you forget.
-For bring-up before the limit switches are fitted, set `gcode.home_cmd` to `""`: the app then only unlocks the
-controller and takes the gantry's current position as the origin.
+To set up the Arduino, follow [`firmware/grbl/README.md`](firmware/grbl/README.md): flash GRBL 1.1h with two
+edits to its `config.h` (stock GRBL would home Z, which is the pump), wire it (section 2, still a TODO), then write the
+settings with `python scripts/grbl_settings.py --apply --port <port>`. Do that again whenever `machine.json`
+changes; the app warns when the Arduino's settings differ, and a test fails if `settings.txt` is stale.
+For bring-up before the limit switches are fitted, set `gcode.home_cmd` to `""` and write the settings again:
+the app then only unlocks GRBL and takes the gantry's current position as the origin.
 
 ## How the learning works (short version)
 
@@ -157,21 +166,21 @@ Size control (8/18) is a parameter of every class.
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest -q        # 87 tests, ~70 s: design, G-code, sim, vision + calibration, learning, LLM (mocked), Wi-Fi/serial/HIL, ESP32 homing/limits/buttons + FluidNC config, HMI + 3D replay + security
+.venv/bin/python -m pytest -q        # 96 tests, ~70 s: design, G-code, sim, vision + calibration, learning, LLM (mocked), USB/HIL, Arduino GRBL homing/limits/buttons/settings, HMI + 3D replay + security
 ```
 
 ## Security
 
 The app has **no login**: whoever can open the page can drive the robot. Keep it that way only on networks you control.
 
-* By default the server listens on `127.0.0.1` (this computer only). `--host 0.0.0.0` opens it to the
-  whole network; for demos use the pocket router / phone hotspot from `docs/WIRELESS.md`, not campus or café Wi-Fi.
+* By default the server listens on `127.0.0.1` (this laptop only). `--host 0.0.0.0` opens it to the
+  whole network; for demos use a phone hotspot or a pocket router that you control, not campus or café Wi-Fi.
 * The server only answers to IP addresses, `localhost` and `*.local` names, and refuses POSTs coming from
   other websites. This blocks DNS-rebinding and cross-site attacks from pages you happen to visit. To open it
   through another name (e.g. Tailscale), start it with `--allow-host <name>`.
 * Every G-code move is checked against `workspace_mm` before it is sent, and designs from the browser are
-  validated (freehand points stay on the pancake; image ids can't name files outside `data/uploads/`). The ESP32
-  enforces the same travel again with its own soft limits, and its Stop and E-stop buttons work without the app.
-* FluidNC's Telnet port (23) has no password, and its fallback hotspot uses the default password `12345678`.
-  Change it (`$AP/Password=...`) before a public demo.
+  validated (freehand points stay on the pancake; image ids can't name files outside `data/uploads/`). The
+  Arduino's GRBL enforces the same travel again with its own soft limits, and its Stop and E-stop buttons work
+  without the app. The robot is only reachable through the laptop's USB port: a `socket://` machine address is
+  accepted only for the emulator on the laptop itself.
 * The repo is public: keep API keys in environment variables, never in `config/machine.json` or the code.

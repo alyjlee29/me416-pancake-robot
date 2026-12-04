@@ -1,22 +1,24 @@
-"""Real robot backend: stream G-code to the controller over Wi-Fi (FluidNC's
-Telnet port on the ESP32) or a USB cable, and grab frames from a Wi-Fi
-snapshot camera (ESP32-CAM) or a USB webcam.
+"""Real robot backend: stream G-code over a USB cable to the Arduino Uno running
+GRBL 1.1, and grab frames from the USB webcam on the laptop.
 
-Address forms for `port`:
-  "fluidnc.local", "192.168.4.1", "host:23", "socket://host:23"  -> Wi-Fi (TCP)
-  "/dev/tty.usbserial-0001", "COM5"                               -> USB serial
-pyserial's socket:// handler gives a TCP link the same API as a serial port,
-so everything below (streaming, acks, '?' status for HIL) is shared.
+`port` is the Arduino's serial port: "/dev/cu.usbmodem1101" (Mac), "/dev/ttyACM0"
+(Linux) or "COM3" (Windows). A "socket://127.0.0.1:2323" address reaches the GRBL
+emulator over TCP instead (scripts/fake_arduino.py --tcp, for Windows, which has no
+pseudo-terminals); pyserial gives it the same API as a serial port.
 
 Protocol: send one line, wait for "ok" (GRBL/Marlin ack a line once it is in
 the planner buffer, so motion stays continuous). A reader thread separates
 acks from GRBL '<...>' status reports, which HIL uses for live positions.
 
-What the ESP32 owns (FluidNC config: firmware/fluidnc/config.yaml, made by
-scripts/fluidnc_config.py): homing and squaring, soft limits, refusing to move
-until homed, and the Stop / Start / E-stop buttons on the robot. So this class
-never unlocks the controller with $X: it homes before the first move, waits for
-as long as someone has paused the robot with its Stop button, and ends the job
+Opening the port resets an Arduino Uno, so connect() waits for GRBL's start-up
+banner before it sends anything. It then checks that GRBL was built for this
+robot (`$I`) and that its settings match machine.json (`$$`).
+
+What the Arduino owns (GRBL settings: firmware/grbl/settings.txt, written by
+scripts/grbl_settings.py): homing, soft limits, refusing to move until homed,
+and the Stop / Start / E-stop buttons on the robot. So this class never
+unlocks the controller with $X: it homes before the first move, waits for as
+long as someone has paused the robot with its Stop button, and ends the job
 with a plain-language message when the controller raises an alarm.
 """
 from __future__ import annotations
@@ -25,16 +27,18 @@ import queue
 import re
 import threading
 import time
+from urllib.parse import urlsplit
 
 import numpy as np
 
 from ..config import MachineConfig
+from . import grbl
 from .base import Machine
 
 STATUS = re.compile(r"<([A-Za-z]+)(?::\d+)?[|,](.*)>")     # "<Hold:0|...>" -> state "Hold"
 PAUSED = ("Hold", "Door")       # Stop button (feed hold) or safety door: Start resumes the job
 
-# GRBL / FluidNC alarm codes, in words an operator can act on
+# GRBL alarm codes, in words an operator can act on
 ALARMS = {
     "1": "a limit switch was hit",
     "2": "a move was outside the machine's travel, so the controller refused it (soft limit)",
@@ -53,7 +57,32 @@ def explain(reply: str) -> str:
         return f"the robot stopped: {why}. Check the robot; it homes again before the next move"
     if reply.startswith("error") and code == "9":
         return "the robot is locked until it homes"
+    if reply.startswith("error") and code == "20":
+        return "GRBL doesn't understand a word in this line (an A axis? GRBL on the Uno has only X, Y and Z)"
     return f"controller replied '{reply}'"
+
+
+# USB vendor ids of Arduino boards and of the USB-serial chips on Uno clones
+ARDUINO_USB_VIDS = {0x2341, 0x2A03, 0x1A86, 0x0403, 0x10C4}    # Arduino, Arduino.org, CH340, FTDI, CP210x
+
+
+def list_ports() -> list[dict]:
+    """Serial ports on this computer, Arduino-like ones first."""
+    try:
+        from serial.tools import list_ports as lp
+    except ImportError:
+        return []
+    out = []
+    for p in lp.comports():
+        arduino = p.vid in ARDUINO_USB_VIDS
+        out.append({"device": p.device, "description": p.description or "", "arduino": arduino})
+    return sorted(out, key=lambda d: (not d["arduino"], d["device"]))
+
+
+def find_arduino() -> str:
+    """The Arduino's port if exactly one Arduino-like board is plugged in, else ""."""
+    found = [p["device"] for p in list_ports() if p["arduino"]]
+    return found[0] if len(found) == 1 else ""
 
 
 class SerialError(RuntimeError):
@@ -64,7 +93,7 @@ class SerialMachine(Machine):
     kind = "hardware"
 
     def __init__(self, cfg: MachineConfig, port: str | None = None, camera_index: int | None = None,
-                 ack_timeout: float = 30.0):
+                 ack_timeout: float = 30.0, boot_s: float = 2.5):
         self.cfg = cfg
         self.port = port or cfg.gcode.port
         self.camera_index = cfg.camera.index if camera_index is None else camera_index
@@ -85,32 +114,44 @@ class SerialMachine(Machine):
         self.stopped = False             # the HMI's Stop was pressed: end the current program quietly
         self.last_alarm = ""
         self.idle_timeout = 600.0        # max wait for a program to finish (a paused robot never times out)
+        self.boot_s = boot_s             # an Uno restarts when the port opens: GRBL's banner comes ~1-2 s later
+        self._banner = threading.Event()
+        self.firmware = ""               # GRBL's `$I` version line
+        self.build_options = None        # letters of GRBL's `$I` [OPT:...] line
+        self.grbl_settings: dict[int, float] = {}
+        self.warnings: list[str] = []
 
     # ------------------------------------------------------------ connection
     def connect(self):
         import serial
         if not self.port:
-            raise SerialError("no machine address: set gcode.host (Wi-Fi) or gcode.port (USB) in the config")
-        url = network_url(self.port, self.cfg.gcode.tcp_port)
+            raise SerialError("no USB port: plug in the Arduino and pick its port "
+                              "(e.g. /dev/cu.usbmodem1101 or COM3), or set gcode.port in config/machine.json")
+        url = emulator_url(self.port)
+        if url and url.startswith("socket://") and urlsplit(url).hostname not in ("127.0.0.1", "localhost", "::1"):
+            raise SerialError("socket:// addresses are only for the GRBL emulator on this computer "
+                              "(socket://127.0.0.1:<port>); the robot's Arduino is on a USB port")
         try:
             if url:
                 self.ser = serial.serial_for_url(url, timeout=0.05)
             else:
                 self.ser = serial.Serial(self.port, self.cfg.gcode.baudrate, timeout=0.05)
         except (serial.SerialException, OSError) as e:
-            hint = (" - is the ESP32 powered and on the same Wi-Fi network as this computer? "
-                    "Try its IP address instead of the .local name.") if url else ""
-            raise SerialError(f"could not connect to {self.port}: {e}{hint}") from e
-        self.is_network = bool(url)
+            raise SerialError(f"could not open {self.port}: {e}. Is the Arduino plugged in, and is no other program "
+                              "(Arduino IDE serial monitor, a G-code sender, another copy of this app) using it?") from e
+        self.is_emulator = bool(url)
         self._alive = True
         self._reader = threading.Thread(target=self._read_loop, daemon=True)
         self._reader.start()
         self.homed = self.stopped = False
         if self.cfg.gcode.dialect == "grbl":
-            self.ser.write(b"\r\n\r\n")
-            time.sleep(1.5)
-            self._drain_acks()
-            # No $X here: FluidNC (start: must_home) stays locked until it homes, and the first
+            try:
+                self._wait_for_grbl()
+                self._check_grbl()
+            except SerialError:
+                self.close()
+                raise
+            # No $X here: GRBL (homing lock) stays locked after power-up until it homes, and the first
             # program homes it (ensure_homed). Unlocking would let it draw from wherever it stopped.
             self.realtime(b"?")
             time.sleep(0.2)
@@ -119,6 +160,36 @@ class SerialMachine(Machine):
             self._drain_acks()
         if self.status_seq == 0:
             self.state = "Idle"
+
+    def _wait_for_grbl(self):
+        """Opening the port resets an Arduino Uno, and GRBL prints "Grbl 1.1h ['$' for help]" once it
+        has started. Bytes sent before then are lost, so wait for that banner. A board that didn't
+        restart (or the emulator) gets a soft reset (ctrl-x), which prints the banner too and keeps
+        GRBL's homing lock."""
+        if not self._banner.wait(self.boot_s):
+            self.realtime(b"\x18")
+            if not self._banner.wait(2.0):
+                raise SerialError(f"no answer from GRBL on {self.port}. Is this the Arduino's port, and is GRBL "
+                                  f"flashed on it (firmware/grbl/README.md)? GRBL talks at "
+                                  f"{self.cfg.gcode.baudrate} baud")
+        time.sleep(0.1)
+        self._drain_acks()
+
+    def _check_grbl(self):
+        """GRBL must be the Pancake Bot build before it homes, and its settings should match machine.json."""
+        self.firmware, self.build_options = "", None
+        self.send("$I", timeout=5)                   # [VER:1.1h.20190825:] [OPT:VZ,15,128] ok
+        if self.cfg.gcode.home_cmd:                  # fail closed: only home a build known to be safe
+            if self.build_options is None:
+                raise SerialError(grbl.UNKNOWN_BUILD)
+            if grbl.ORIGIN_BUILD_OPTION not in self.build_options:
+                raise SerialError(grbl.STOCK_BUILD)
+        self.grbl_settings = {}
+        self.send("$$", timeout=5)                   # $0=10 ... $132=100000.000 ok
+        self.warnings = []
+        msg = grbl.mismatch_message(grbl.differences(self.cfg, self.grbl_settings), self.port)
+        if msg:
+            self.warnings.append(msg)
 
     def close(self):
         self._alive = False
@@ -152,6 +223,16 @@ class SerialMachine(Machine):
         if m:
             self._parse_status(m.group(1), m.group(2))
             return
+        if line.startswith("Grbl "):                         # start-up banner (power-up or reset)
+            self._banner.set()
+        elif line.startswith("[VER:"):
+            self.firmware = line.strip("[]")
+        elif line.startswith("[OPT:"):
+            self.build_options = line[5:].split(",")[0]
+        elif line.startswith("$"):
+            kv = grbl.parse_setting(line)
+            if kv:
+                self.grbl_settings[kv[0]] = kv[1]
         if line.startswith("ALARM"):
             self.last_alarm = line
             self.homed = False
@@ -240,10 +321,25 @@ class SerialMachine(Machine):
                 deadline = time.time() + timeout       # a person paused it: no time limit
         raise SerialError("timed out waiting for the robot to finish moving")
 
-    def home(self):
-        """Home the axes (FluidNC: X/Y to the front-left stops, squaring Y; Z up first if fitted). This sets
-        the G-code origin and turns on the controller's soft limits."""
+    def _recover(self):
+        """After a limit alarm GRBL ignores every line, even $H, until it is reset (ctrl-x). The reset
+        keeps it locked, so it still has to home (or be unlocked) afterwards."""
         self._drain_acks()
+        if self.cfg.gcode.dialect != "grbl" or not self.last_alarm:
+            return
+        self._banner.clear()
+        self.realtime(b"\x18")
+        if not self._banner.wait(3.0):
+            raise SerialError("GRBL didn't restart after a reset: unplug the Arduino's USB cable, plug it back in "
+                              "and connect again")
+        time.sleep(0.1)
+        self._drain_acks()
+        self.last_alarm = ""
+
+    def home(self):
+        """Home the axes (GRBL: X and Y to the front-left switches; never the pump). This sets
+        the G-code origin and turns on the controller's soft limits."""
+        self._recover()
         self.send(self.cfg.gcode.home_cmd, timeout=max(self.ack_timeout, 180.0))
         self.wait_idle()
         self.homed = True
@@ -258,7 +354,7 @@ class SerialMachine(Machine):
             self.home()
             return
         if self.cfg.gcode.dialect == "grbl":
-            self._drain_acks()
+            self._recover()
             self.send("$X")
         self.homed = True
 
@@ -297,18 +393,8 @@ class SerialMachine(Machine):
 
     # ------------------------------------------------------------ camera
     def capture(self):
+        """A frame from the USB webcam over the pan (camera.index on this laptop)."""
         import cv2
-        if self.cfg.camera.url:                     # Wi-Fi snapshot camera (e.g. ESP32-CAM /capture)
-            import urllib.request
-            try:
-                with urllib.request.urlopen(self.cfg.camera.url, timeout=5) as r:
-                    data = r.read()
-            except OSError as e:
-                raise SerialError(f"camera {self.cfg.camera.url} unreachable: {e}") from e
-            frame = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
-            if frame is None:
-                raise SerialError(f"camera {self.cfg.camera.url} did not return a JPEG")
-            return frame
         if self.cap is None:
             self.cap = cv2.VideoCapture(self.camera_index)
             self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.cfg.camera.width)
@@ -317,23 +403,25 @@ class SerialMachine(Machine):
             self.cap.read()
         ok, frame = self.cap.read()
         if not ok:
-            raise SerialError(f"camera {self.camera_index} returned no frame")
+            self.cap.release()
+            self.cap = None                    # try to open it again next time (webcam plugged in later)
+            raise SerialError(f"webcam {self.camera_index} returned no picture. Is it plugged in, and is "
+                              "camera.index right (python scripts/camera_check.py --list)? On a Mac, allow camera "
+                              "access for your terminal app: System Settings > Privacy & Security > Camera")
         return frame
 
     def status(self):
-        return {"kind": self.kind, "port": self.port, "link": "wifi" if getattr(self, "is_network", False) else "usb",
-                "state": self.state, "homed": self.homed, "paused": self.paused,
-                "pos": np.round(self.mpos - self.wco, 2).tolist()}
+        d = {"kind": self.kind, "port": self.port, "link": "tcp" if getattr(self, "is_emulator", False) else "usb",
+             "state": self.state, "homed": self.homed, "paused": self.paused,
+             "pos": np.round(self.mpos - self.wco, 2).tolist()}
+        if self.firmware:
+            d["firmware"] = self.firmware
+        if self.warnings:
+            d["warning"] = " ".join(self.warnings)
+        return d
 
 
-def network_url(address: str, default_port: int = 23) -> str | None:
-    """pyserial URL for a network controller, or None for a local serial device."""
+def emulator_url(address: str) -> str | None:
+    """pyserial URL for the TCP emulator (socket://host:port), or None for a serial port."""
     a = address.strip()
-    if a.startswith("/dev/") or a.upper().startswith("COM") or a.startswith("loop://"):
-        return None
-    if a.startswith("socket://"):
-        return a
-    if a.startswith("tcp://"):
-        a = a[len("tcp://"):]
-    host, _, port = a.partition(":")
-    return f"socket://{host}:{port or default_port}"
+    return a if a.startswith(("socket://", "loop://")) else None
