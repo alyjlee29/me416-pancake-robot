@@ -55,7 +55,7 @@ The site has four pages (`#home`, `#about`, `#sim`, `#design` in the URL open on
 2. **About**: what the robot does and how to use the simulation.
 3. **Sim**: the only page that commands the robot. Design a pancake, watch the CAD gantry pour it with the batter
    carriage (same G-code as the real machine), then the camera check, the learning curves, **Train**, and the Results
-   tiles: accuracy (mean line error) and precision (its spread) over the last 5 pancakes. While a job runs, the other
+   tiles: accuracy (mean line error, and how much of the line was found) and precision (its spread) over the last 5 pancakes. While a job runs, the other
    pages lock and a **STOP** button sits under the banner.
 4. **Design**: the whole robot in 3D, labelled, with sliders for both axes and part groups you can hide.
 
@@ -168,7 +168,7 @@ Size control (8/18) is a parameter of every class.
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest -q        # 96 tests, ~70 s: design, G-code, sim, vision + calibration, learning, LLM (mocked), USB/HIL, Arduino GRBL homing/limits/buttons/settings, HMI + 3D replay + security
+.venv/bin/python -m pytest -q        # 112 tests, ~80 s: design, G-code, sim, vision + calibration, learning, LLM (mocked), USB/HIL, Arduino GRBL homing/limits/buttons/settings, HMI + 3D replay + security
 ```
 
 ## Security

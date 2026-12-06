@@ -1,15 +1,23 @@
 // Home page: every beat the title fades into another font and the pancake morphs into another shape.
 (() => {
   const BEAT_MS = 3600, MORPH_MS = 1100, N = 160;
-  // [family, CSS for the face, font shorthand used to check that it loaded]
+  // [family, CSS for the face (sized by #homeTitle's --title-size), font shorthand used to check that it loaded]
   const FONTS = [
     ["Pacifico", "font-family: Pacifico, cursive", '66px "Pacifico"'],
-    ["Playfair Display", "font: italic 700 66px 'Playfair Display', serif", 'italic 700 66px "Playfair Display"'],
+    ["Playfair Display", "font: italic 700 var(--title-size) 'Playfair Display', serif", 'italic 700 66px "Playfair Display"'],
     ["Lobster", "font-family: Lobster, cursive", '66px "Lobster"'],
     ["Fredoka", "font-family: Fredoka, sans-serif; font-weight: 600", '600 66px "Fredoka"'],
-    ["Great Vibes", "font-family: 'Great Vibes', cursive; font-size: 78px", '78px "Great Vibes"'],
+    ["Great Vibes", "font-family: 'Great Vibes', cursive; font-size: calc(var(--title-size) * 1.18)", '78px "Great Vibes"'],
     ["Abril Fatface", "font-family: 'Abril Fatface', serif", '66px "Abril Fatface"'],
   ];
+  // A stylesheet in <head> would hold up the first paint of every page until fonts.googleapis.com answered
+  // (a hotspot with no data can hang for many seconds); added from here it doesn't.
+  const fontCss = document.createElement("link");
+  fontCss.rel = "stylesheet";
+  fontCss.href = "https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Fredoka:wght@600&family=Great+Vibes" +
+                 "&family=Lobster&family=Pacifico&family=Playfair+Display:ital,wght@1,700&display=swap";
+  const fontCssReady = new Promise(done => { fontCss.onload = fontCss.onerror = done; });
+  document.head.appendChild(fontCss);
   const home = document.getElementById("page-home"), title = document.getElementById("homeTitle");
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -88,7 +96,7 @@
   };
   const run = on => { clearInterval(timer); timer = on && !still ? setInterval(beat, BEAT_MS) : null; };
 
-  Promise.all(FONTS.map(f => loaded(f[2]))).then(ok => {
+  fontCssReady.then(() => Promise.all(FONTS.map(f => loaded(f[2])))).then(ok => {
     const use = FONTS.filter((_, i) => ok[i]);
     if (!use.length) return;                             // offline: keep the fallback face, still
     faces = use.map(([family, css]) => {

@@ -106,7 +106,8 @@ def test_pan_found_and_design_centred(cfg):
 def test_roller_pulses_follow_the_rotor():
     """A peristaltic pump pulses once per roller pass: twice the flow, twice as many pulses per second,
     the same number per mL."""
-    tr = PlantTruth.preset("rev_g5", flow_noise=0.0, dead_s=0.0, tau_s=0.01)
+    # 0.5 mL pulses, so 59 s at 100 mm^3/s holds ~10 roller passes (the preset's 2.5 mL would give ~2)
+    tr = PlantTruth.preset("rev_g5", flow_noise=0.0, dead_s=0.0, tau_s=0.01, pulse_mm3=500.0)
     t = np.arange(0, 60, 0.005)
     crossings = []
     for rate in (0.1, 0.2):                                 # 100 and 200 mm^3/s at 1000 mm^3 per unit
@@ -137,6 +138,12 @@ def test_line_error_is_mean_abs_lateral():
     assert m.line_err_mm == pytest.approx(0.75)          # NaN and invalid samples skipped
     assert m.summary()["line_err_mm"] == 0.75
     assert finalize(TrialMeasurement()).line_err_mm is None
+    # gaps don't count in the error, but they lower how much of the line was found
+    gap = StrokeMeasurement("text", "line", "", 20.0, 3.5, np.zeros((4, 2)), np.zeros((4, 2)), z + 3.5,
+                            np.array([0.5, -1.0, np.nan, np.nan]), np.array([True, True, False, False]), z,
+                            np.array([False, False, True, True]))
+    m = finalize(TrialMeasurement(strokes=[gap]))
+    assert m.line_err_mm == pytest.approx(0.75) and m.line_found == pytest.approx(0.5)
 
 
 def test_stopped_pancake_is_not_a_result():

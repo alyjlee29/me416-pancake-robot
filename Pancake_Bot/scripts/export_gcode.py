@@ -52,7 +52,7 @@ def main():
     else:
         if a.prompt:
             from pancakebot.llm.intent import interpret
-            spec, src = interpret(a.prompt, diameter_mm=a.diameter)
+            spec, src = interpret(a.prompt, diameter_mm=a.diameter, d_range=(cfg.min_diameter_mm, cfg.max_diameter_mm))
             print(f"[{src}] {spec.explanation}")
         elif a.text:
             spec = DesignSpec(text_lines=a.text.split("/"), diameter_mm=a.diameter)

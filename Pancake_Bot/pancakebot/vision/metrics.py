@@ -33,6 +33,7 @@ class StrokeMeasurement:
     lateral: np.ndarray
     valid: np.ndarray
     rel_err: np.ndarray
+    missed: np.ndarray | None = None   # no bead found within the search band where one should be (a gap)
 
 
 @dataclass
@@ -49,14 +50,15 @@ class TrialMeasurement:
     fill_spill: float | None = None
     fill_error: float | None = None
     class_rms: dict = field(default_factory=dict)
-    line_err_mm: float | None = None   # mean |distance| of the batter line from the planned one
+    line_err_mm: float | None = None   # mean |distance| of the batter line from the planned one, where it was found
+    line_found: float | None = None    # share of the line's samples where a bead was found (gaps lower it)
     score: float = 0.0
 
     def summary(self) -> dict:
         r = lambda x, n=3: None if x is None else round(float(x), n)
         return {"score": r(self.score, 1), "detail_iou": r(self.detail_iou), "detail_f1": r(self.detail_f1),
                 "width_rel_rmse": r(self.width_rel_rmse), "width_bias": r(self.width_bias),
-                "line_err_mm": r(self.line_err_mm),
+                "line_err_mm": r(self.line_err_mm), "line_found": r(self.line_found),
                 "offset_mm": None if self.offset_mm is None else np.round(self.offset_mm, 2).tolist(),
                 "fill_holes": r(self.fill_holes), "fill_spill": r(self.fill_spill),
                 "class_rms": {k: r(v) for k, v in self.class_rms.items()}}
@@ -123,6 +125,7 @@ def measure_lines(mask: np.ndarray, frame: RasterFrame, planned) -> list[StrokeM
         lat = np.where(mx > 0, lat_c, np.nan)
         edge = np.abs(tt[j]) > R - 1.0                                  # ridge found at the search limit
         valid = vg & ~edge
+        missed = vg & edge                                              # nothing there, or only at the band's edge
         # pixel quantisation noise: average width over ~1 mm along the stroke
         if valid.sum() > 3:
             wv = np.where(valid, width, 0.0)
@@ -131,7 +134,7 @@ def measure_lines(mask: np.ndarray, frame: RasterFrame, planned) -> list[StrokeM
             width = np.where(valid, num / np.maximum(den, 1e-6), width)
         rel = np.clip(width / ps.width - 1.0, -1.0, 2.0)
         out.append(StrokeMeasurement(ps.cls, ps.role, ps.repeat_key, ps.speed, ps.width, p, ps.cmd,
-                                     width, lat, valid, rel))
+                                     width, lat, valid, rel, missed))
     return out
 
 
@@ -176,6 +179,8 @@ def finalize(meas: TrialMeasurement) -> TrialMeasurement:
     lat = [np.abs(sm.lateral[sm.valid & np.isfinite(sm.lateral)]) for sm in meas.strokes]
     lat = np.concatenate(lat) if lat else np.empty(0)
     meas.line_err_mm = float(lat.mean()) if lat.size else None
+    miss = sum(int(sm.missed.sum()) for sm in meas.strokes if sm.missed is not None)
+    meas.line_found = lat.size / (lat.size + miss) if lat.size + miss else None
     errs = [sm.rel_err[sm.valid] for sm in meas.strokes if sm.valid.any()]
     if errs:
         e = np.concatenate(errs)

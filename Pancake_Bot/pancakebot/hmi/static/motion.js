@@ -30,9 +30,7 @@ const CARRIAGE = [189.15, 214.9];
 // and Z spool. No Z axis: the nozzle, a Ø6.35 steel tube, is fixed with its tip 247 mm under the beam's centre.
 const TIP_Z = ZB - 247;                    // nozzle tip, 207 mm under the rail tops
 const NOZZLE_OFF = [-7, -36.3];            // nozzle relative to the carriage centre (x, y)
-const ROTOR_MM3_PER_TURN = 5000;           // ~5 mL of batter per pump turn: extruder.mm3_per_unit (an estimate)
-const BOTTLE_START_MM3 = 140000;           // illustration: each replay starts with 140 mL (the bottle holds <= 145)
-const BOTTLE_AREA = 2226, BOTTLE_FULL = 120;   // the batter's cross-section (mm²) and highest level (mm) in the bottle
+const BOTTLE_FULL = 120;                   // the batter's highest level in the bottle, mm
 // G-code (0, 0): the nozzle with both axes at their front-left stops (home). config/machine.json
 // uses the same frame: workspace_mm = the clear travel, pancake_center_mm = the nozzle with both
 // axes in the middle.
@@ -200,7 +198,7 @@ class Viewer {
     this.occl.set(L, hit); return hit;
   }
   updateLabels() {
-    const w = this.stage.clientWidth, h = this.stage.clientHeight, v = this.v;
+    const w = this.stage.clientWidth, h = this.stage.clientHeight, v = this.v, shown = [];
     for (const L of this.labs) {
       if (!this.showLabels) { L.el.classList.add("hide"); continue; }
       if (typeof L.p === "function") {
@@ -214,7 +212,30 @@ class Viewer {
       v.project(this.cam);
       const vis = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 && (!g || this.groupOn[g] !== false) && !this.occluded(L, world);
       L.el.classList.toggle("hide", !vis);
-      if (vis) { L.el.style.left = ((v.x + 1) / 2 * w) + "px"; L.el.style.top = ((1 - v.y) / 2 * h) + "px"; }
+      if (vis) {
+        L.x = (v.x + 1) / 2 * w; L.y = (1 - v.y) / 2 * h;
+        L.el.style.left = L.x + "px"; L.el.style.top = L.y + "px"; shown.push(L);
+      }
+    }
+    this.unstack(shown);
+  }
+  // Labels whose boxes would overlap: the one anchored lower keeps the short leader, the other's leader
+  // grows until its box clears every box below it.
+  unstack(shown) {
+    const LEAD = 16, DOT = 3, placed = [];
+    for (const L of shown.sort((a, b) => b.y - a.y)) {
+      if (!L.w) { const s = L.el.firstChild; L.w = s.offsetWidth + 6; L.h = s.offsetHeight + 2; }
+      let lead = LEAD;
+      for (let moved = true; moved && lead < 200;) {
+        moved = false;
+        const bottom = L.y - DOT - lead;
+        for (const P of placed)
+          if (Math.abs(P.x - L.x) < (P.w + L.w) / 2 && bottom > P.top && bottom - L.h < P.bottom) {
+            lead = L.y - DOT - P.top; moved = true;
+          }
+      }
+      placed.push({x: L.x, w: L.w, top: L.y - DOT - lead - L.h, bottom: L.y - DOT - lead});
+      if (L.lead !== lead) { L.lead = lead; L.el.children[1].style.height = lead + "px"; }
     }
   }
 }
@@ -249,7 +270,7 @@ function webglFailed(stage, e) {
 // ------------------------------------------------------------ page 2: mechanical motion (the prototype)
 function initMechanics() {
   const root = $("#view-motion"), stage = $("#m-stage");
-  const car = buildCarriage(() => fillBottle(car, 0));      // replaces the CAD's X carriage + Z
+  const car = buildCarriage(() => fillBottle(car));         // replaces the CAD's X carriage + Z
   const onCar = (x, y, z) => () => car.visible ? car.localToWorld(L3(x, y, z)) : null;
   const labels = [...LABELS,
     ["X carriage, 4 V-wheels", onCar(46, -30, ZB + 30), "x"], ["Bottle ≤ 145 mL", onCar(30, 66, ZB - 100), "x"],
@@ -326,9 +347,11 @@ const carriageBuffer = () => carBuf ||= fetch(CARRIAGE_URL).then(r => {
   if (!r.ok) throw new Error(`carriage model: HTTP ${r.status}`);
   return r.arrayBuffer();
 }).catch(e => { carBuf = null; throw e; });
-function fillBottle(car, usedMm3) {                      // the batter level drops as the pump moves batter out
+// The batter level drops as the pump moves batter out. Each replay starts with a full bottle
+// (extruder.capacity_mm3 in machine.json).
+function fillBottle(car, usedMm3 = 0, capacityMm3 = 1) {
   const b = car.userData.batter;
-  if (b) b.scale.y = clamp((BOTTLE_START_MM3 - usedMm3) / BOTTLE_AREA, 2, BOTTLE_FULL);
+  if (b) b.scale.y = clamp(BOTTLE_FULL * (1 - usedMm3 / capacityMm3), 2, BOTTLE_FULL);
 }
 function buildCarriage(onReady) {
   const g = new THREE.Group();
@@ -348,7 +371,7 @@ class Combined {
     this.data = null; this.t = 0; this.playing = false; this.speed = 10; this.pending = false;
     this.seenId = undefined; this.playedId = null; this.req = 0; this.visible = false;
     this.planKey = null; this.uiAt = 0; this.stepKey = ""; this.flashAt = -1e9; this.state = null;
-    this.panFloor = PAN_FLOOR; this.standLabel = null; this.cum = null;
+    this.panFloor = PAN_FLOOR; this.standLabel = null; this.cum = null; this.planError = null;
     this.viewer = new Viewer(this.stage, []);           // no labels here (the Design page has them); throws without WebGL
     this.viewer.frame = {y: -10, dist: 1450};           // also fit the camera mast above the frame
     this.viewer.setView("iso");
@@ -378,7 +401,7 @@ class Combined {
     this.extras.add(this.car, this.stream);
   }
   placeCarriage(dx, dy, lift) { this.car.position.copy(toThree([CARRIAGE[0] + dx, CARRIAGE[1] + dy, lift])); }
-  setBottle(usedMm3) { fillBottle(this.car, usedMm3); }   // batter level drops as the pump moves batter out
+  setBottle(usedMm3) { fillBottle(this.car, usedMm3, this.data?.cfg.capacity_mm3); }
   usedAt(t) {                                           // batter the pump has pushed since the start, mm^3
     const f = this.data?.frames; if (!f || !this.cum) return 0;
     const i = clamp(upper(f.t, t) - 1, 0, f.t.length - 1);
@@ -520,11 +543,12 @@ class Combined {
       if (req === this.req) await this.setData(d, req);
     } catch (e) {
       if (req !== this.req) return;
+      this.planError = e.message;                       // updateUI keeps it in the HUD over the previous design
       $("#c-hud").innerHTML = `<span class="bad">${PB.esc(e.message)}</span>`; this.hudHtml = null;
     }
   }
   async setData(d, req) {
-    this.data = d; this.t = 0; this.playing = false; this.pending = false; this.stepKey = "";
+    this.data = d; this.planError = null; this.t = 0; this.playing = false; this.pending = false; this.stepKey = "";
     const run = d.source !== "planned";
     this.panFloor = TIP_Z - d.cfg.z_draw_mm;           // the pan floor sits z_draw_mm under the fixed nozzle
     this.buildPan(d.pan);
@@ -589,7 +613,7 @@ class Combined {
     const tip = toThree([CARRIAGE[0] + cdx + NOZZLE_OFF[0], CARRIAGE[1] + cdy + NOZZLE_OFF[1], TIP_Z + lift]);
     const used = this.usedAt(t);
     const rotor = this.car.userData.rotor;              // counter-clockwise from the front pumps; back for the suck-back
-    if (rotor) rotor.rotation.z = 2 * Math.PI * used / ROTOR_MM3_PER_TURN;
+    if (rotor) rotor.rotation.z = 2 * Math.PI * used / d.cfg.mm3_per_unit;   // one turn per pump unit
     this.setBottle(used);
     // batter falling from the nozzle: the simulated outflow (it keeps coming briefly after the pump stops), or the command when planned
     const flow = q ?? (z <= d.cfg.z_draw_mm + 0.05 ? Math.max(qc, 0) : 0);
@@ -709,6 +733,7 @@ class Combined {
     $("#c-timeline").setAttribute("aria-valuetext", `${fmtTime(t)} of ${fmtTime(dur)}: ${w.text}`);
     // heads-up line over the 3D view
     const st = this.state, hud = [`<span>${PB.esc(w.text)}</span>`];
+    if (this.planError) hud.unshift(`<span class="bad">${PB.esc(this.planError)} · the view still shows the previous design</span>`);
     if (st?.out) hud.push(`<span class="bad">Past the frame's travel: ${PB.esc(this.travelText(st.dx, st.dy))}</span>`);
     if (this.busyNote) hud.push(`<span>Machine working on a new pancake…</span>`);
     if (this.pending) hud.push(`<span>A newer pancake is ready; it plays next</span>`);

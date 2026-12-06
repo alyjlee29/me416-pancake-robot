@@ -181,8 +181,10 @@ function jobLabel(events) {
       const n = plan?.layers, done = after.filter(x => x.stage === "measured").length;
       return {text: `Making “${e.title || "pancake"}”` + (n && draw ? ` · layer ${draw.layer + 1} of ${n}` : ""), frac: n ? done / n : null};
     }
-    if (e.stage === "train_start") {
-      const n = e.trials, k = after.filter(x => x.stage === "train").length;
+    // Each trained pancake's "train" event carries its number, so a long run that pushed "train_start" out of
+    // the status's last 30 events still shows its progress.
+    if (e.stage === "train_start" || e.stage === "train") {
+      const [n, k] = e.stage === "train" ? [e.of, e.trial] : [e.trials, 0];
       return {text: `Training ${n} ${e.cls} pancake${n === 1 ? "" : "s"}` + (k < n ? ` · ${k + 1} of ${n}` : ""), frac: n ? k / n : null};
     }
     if (e.stage === "calibrated") calibrated = true;         // a newer "calibrated": calibration is over
@@ -213,21 +215,21 @@ function showToast(msg, kind = "err") {
 }
 $("#toastX").onclick = () => { $("#toast").hidden = true; };
 // only news is shown: the first poll records what was already there
-let seenError, seenEventT = null;
+let seenError, seenEventId = null;
 // Errors are toasted from their events, so the same failure twice in a row (faster than a poll) shows both times.
 function toastNews(s) {
   const evs = s.events || [];
   let erred = false;
-  if (seenEventT !== null)
+  if (seenEventId !== null)
     for (const e of evs) {
-      if (!(e.t > seenEventT) || !e.message) continue;
+      if (!(e.id > seenEventId) || !e.message) continue;
       if (e.stage === "error") { showToast(e.message, "err"); erred = true; }
       else if (e.stage === "warning" || (e.stage === "pan" && !e.found)) showToast(e.message, "warn");
       else if (e.stage === "calibrated") showToast(e.message, "info");     // may say "Wipe the dots out of the pan."
     }
   if (!erred && seenError !== undefined && s.error && s.error !== seenError) showToast(s.error, "err");   // no event: still show it
   seenError = s.error;
-  if (evs.length) seenEventT = evs[evs.length - 1].t; else if (seenEventT === null) seenEventT = 0;
+  if (evs.length) seenEventId = evs[evs.length - 1].id; else if (seenEventId === null) seenEventId = 0;
 }
 $("#gcode").onclick = async () => {
   const txt = await api("/api/gcode", spec);
@@ -339,7 +341,11 @@ async function poll() {
 function drawCharts(box, d, onlyTrained = false) {
   box.innerHTML = "";
   const classes = Object.entries(d.classes).filter(([, v]) => !onlyTrained || v.trials > 0);
-  if (!classes.length) { box.innerHTML = `<p class="hint">No pancakes made yet.</p>`; return; }
+  if (!classes.length) {
+    box.innerHTML = `<p class="hint">${d.trials?.length ? "Nothing learned yet: pancakes made with Don't learn aren't charted."
+                                                         : "No pancakes made yet."}</p>`;
+    return;
+  }
   for (const [cls, v] of classes) {
     const h = v.history.map(x => x.score);
     const div = document.createElement("div"); div.className = "chart";
@@ -360,8 +366,9 @@ function drawCharts(box, d, onlyTrained = false) {
   }
 }
 
-// Results tiles over the last 5 pancakes: accuracy = mean line error, precision = its spread (sample SD)
-// between pancakes. Entries saved before line error was recorded are skipped.
+// Results tiles over the last 5 pancakes: accuracy = mean line error where a line was found (with how much
+// of the line was found, so gaps show), precision = its spread (sample SD) between pancakes. Entries saved
+// before line error was recorded are skipped.
 function renderResults(trials) {
   const t = trials.filter(x => x.line_err_mm != null), last = t.slice(-5), first = t.slice(0, 5);
   const scored = trials.filter(x => x.score != null);
@@ -370,12 +377,14 @@ function renderResults(trials) {
   const err = a => a.map(x => x.line_err_mm);
   const mm = v => v == null ? "–" : `${v.toFixed(v < 1 ? 2 : 1)} mm`, pm = v => v == null ? "–" : "±" + mm(v);
   const acc = last.length ? mean(err(last)) : null, prec = sd(err(last));
+  const found = last.map(x => x.line_found).filter(v => v != null);
   const widths = last.map(x => x.width_err).filter(v => v != null), score = scored.length ? scored[scored.length - 1].score : null;
   const trend = (now, then, f) => t.length > 5 && now != null && then != null
     ? `<em class="${now <= then ? "good" : "bad"}">${now <= then ? "▼" : "▲"} from ${f(then)}</em>` : "";
   const tile = (name, value, sub, extra = "") => `<div class="tile"><span>${name}</span><b>${value}</b><span>${sub}</span>${extra}</div>`;
   $("#results").innerHTML =
-    tile("Accuracy", mm(acc), "average line error", trend(acc, first.length ? mean(err(first)) : null, mm)) +
+    tile("Accuracy", mm(acc), "average line error" + (found.length ? ` · ${Math.floor(mean(found) * 100)} % of line found` : ""),
+         trend(acc, first.length ? mean(err(first)) : null, mm)) +
     tile("Precision", pm(prec), "spread between pancakes", trend(prec, sd(err(first)), pm)) +
     tile("Line width", widths.length ? `${Math.round(mean(widths) * 100)} %` : "–", "off target") +
     tile("Score", score == null ? "–" : Math.round(score), "last pancake, out of 100");
@@ -414,7 +423,8 @@ showPage(location.hash.slice(1));
     b.onclick = () => { spec.icons.push({name: n, position: spec.text_lines.length ? "top" : "center", size: spec.text_lines.length ? "small" : "large", filled: true}); renderIconList(); schedulePreview(); };
     $("#shapeGrid").appendChild(b);
   }
-  syncInputs(); preview(); refreshLearning(); poll();
+  $("#size").min = INFO.limits.min_d; $("#size").max = INFO.limits.max_d;    // machine.json's pancake sizes
+  syncInputs(); preview(); refreshLearning(); refreshImage(); poll();
   const q = new URLSearchParams(location.search).get("prompt");    // e.g. a QR code at a demo table
   if (q) { showPage("sim"); $("#prompt").value = q; $("#interpret").click(); }
 })();
