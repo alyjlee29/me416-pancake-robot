@@ -97,7 +97,7 @@
     <section class="card">
       <h2 class="sec">Want to see the hardware?</h2>
       <p>The <a href="#design" data-go="design">Design</a> tab has the full robot in 3D, with every part labelled and both axes you can slide.</p>
-      <div class="specs"><span>Arduino Uno + CNC Shield</span><span>GRBL 1.1</span><span>USB webcam</span><span>Peristaltic pump</span><span>≈ 290 × 225 mm travel</span><span>80–200 mm pancakes</span></div>
+      <div class="specs"><span>Arduino Uno + CNC Shield</span><span>GRBL 1.1</span><span>USB webcam</span><span>Peristaltic pump</span><span>≈ 290 × 175 mm travel</span><span>80–160 mm pancakes</span></div>
     </section>
   </div>
 </section>
@@ -106,7 +106,7 @@
   <div class="phead">
     <div><h1>Simulation</h1><p>Design a pancake, watch the robot pour it, then let it learn from the camera.</p></div>
     <div class="mbar" id="machineBar">
-      <select id="mkind" aria-label="Machine" title="Simulation uses the Rev G5 carriage: a pump on the carriage pushes batter from its bottle to a nozzle fixed above the pan.">
+      <select id="mkind" aria-label="Machine" title="Simulation uses the batter carriage: a pump on the carriage pushes batter from its bottle to a nozzle fixed above the pan.">
         <option value="sim">Simulation</option><option value="usb">Robot (Arduino over USB, webcam)</option><option value="hil">Hardware-in-the-loop</option></select>
       <input id="port" list="portList" aria-label="Arduino port" placeholder="Arduino port: /dev/cu.usbmodem1101 or COM3" hidden><datalist id="portList"></datalist>
       <button id="connect" class="sm">Connect</button>
@@ -268,7 +268,7 @@
       </div>
       <div class="sliders">
         <label for="m-sy">Move gantry along Y (front ↔ back)<input type="range" id="m-sy" min="-145" max="145" step="1" value="0"><output id="m-oy">0 mm from middle</output></label>
-        <label for="m-sx">Move carriage along X (left ↔ right)<input type="range" id="m-sx" min="-105" max="120" step="1" value="0"><output id="m-ox">0 mm from middle</output></label>
+        <label for="m-sx">Move carriage along X (left ↔ right)<input type="range" id="m-sx" min="-85" max="90" step="1" value="0"><output id="m-ox">0 mm from middle</output></label>
       </div>
     </section>
     <aside class="rail">
@@ -278,8 +278,9 @@
         <h2>Key numbers <small>mm</small></h2>
         <dl class="kv">
           <dt>Frame outside</dt><dd>378.8 × 430.8</dd>
-          <dt>Clear travel (Y × X)</dt><dd>≈ 290 × 225</dd>
+          <dt>Clear travel (Y × X)</dt><dd>≈ 290 × 175</dd>
           <dt>Rail tops above table</dt><dd>304 (244–364)</dd>
+          <dt>Nozzle tip under rail tops</dt><dd>207</dd>
           <dt>Nozzle above pan</dt><dd>60, fixed</dd>
           <dt>Belts</dt><dd>GT2, Y ≈ 1000 × 2, X ≈ 810</dd>
         </dl>

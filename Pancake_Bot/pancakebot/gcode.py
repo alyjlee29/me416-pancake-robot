@@ -5,7 +5,7 @@ lift) or Marlin (E axis).
 Absolute positioning for everything; dispenser position is tracked here and
 reset to 0 at the top of every layer program (G92). Each layer is a separate
 program so the job runner can stop, park, photograph and dwell between them.
-Rev G5 has no Z unit: the nozzle is fixed `z.draw_mm` (~60 mm) above the pan
+The batter carriage has no Z unit: the nozzle is fixed `z.draw_mm` (~60 mm) above the pan
 floor, high enough to pass over fresh batter and the pan wall, so the nozzle
 is never moved (any Z words drive the pump). With a Z unit (`z.enabled`) the
 nozzle drops to `z.draw_mm` to dispense and lifts to `z.travel_mm` for every

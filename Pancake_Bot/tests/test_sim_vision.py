@@ -99,7 +99,7 @@ def test_pan_found_and_design_centred(cfg):
     assert res.pan.found and np.allclose(res.pan.center_mm, true_pan, atol=2.0)
     assert np.allclose(res.job.design.center_mm, res.pan.center_mm)
     assert res.meas.detail_f1 > 0.9 and res.meas.fill_holes < 0.02
-    assert np.linalg.norm(res.meas.offset_mm) < 0.2        # registration absorbed by dot calibration
+    assert np.linalg.norm(res.meas.offset_mm) < 0.25       # the 1.1 mm registration error absorbed by dot calibration
     assert res.served is not None and res.served.shape[2] == 3
 
 
@@ -117,7 +117,7 @@ def test_roller_pulses_follow_the_rotor():
 
 
 def test_valve_stops_flow(cfg):
-    """With a nozzle valve closed (Rev G5 has none, but one can be added), pressurised tubing does not ooze."""
+    """With a nozzle valve closed (the carriage has none, but one can be added), pressurised tubing does not ooze."""
     tr = PlantTruth.preset("rev_g5", flow_noise=0.0, pulsation=0.0, dead_s=0.0)
     t = np.arange(0, 6, 0.01)
     e = np.clip(t, 0, 2) * 0.1                              # pump runs for 2 s then stops

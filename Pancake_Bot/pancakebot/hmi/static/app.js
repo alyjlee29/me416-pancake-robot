@@ -305,7 +305,7 @@ function refreshImage() {
 
 const fmt = (x, d = 2) => x === null || x === undefined ? "–" : (+x).toFixed(d);
 let wasBusy = false, shownKind = null;
-const PLANT_NAMES = {rev_g5: "Rev G5 pump"};             // simulated dispensers (sim/plant.py presets)
+const PLANT_NAMES = {rev_g5: "Carriage pump"};             // simulated dispensers (sim/plant.py presets)
 async function poll() {
   try {
     const s = await api("/api/status");

@@ -4,7 +4,7 @@ Turns what the machine did for one pancake (or what it would do, for a design
 that hasn't run yet) into a compact timeline the browser replays on the CAD
 model of the gantry:
 
-  frames  nozzle x/y/z every 50 ms (z is fixed on Rev G5, which has no Z axis), plus
+  frames  nozzle x/y/z every 50 ms (z is fixed: the carriage has no Z axis), plus
           the commanded pump flow and the batter flow that actually left the nozzle
           (the simulated pump lags and pulses, and the batter takes a moment to fall:
           what the learning corrects)

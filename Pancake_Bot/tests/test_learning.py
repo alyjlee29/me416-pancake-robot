@@ -43,7 +43,7 @@ def test_lag_response_is_lag():
 
 
 def test_sysid_tells_a_laggy_dispenser_apart(cfg):
-    """The step test sees the lag: Rev G5's short outlet against the same pump behind a long, compliant line."""
+    """The step test sees the lag: the carriage's short outlet against the same pump behind a long, compliant line."""
     taus = {}
     for name, lag in (("rev_g5", None), ("long_line", 0.9)):
         tr = PlantTruth.preset("rev_g5", **({} if lag is None else {"tau_s": lag}))

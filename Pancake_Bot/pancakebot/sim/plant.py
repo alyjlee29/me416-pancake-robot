@@ -1,13 +1,13 @@
 """Physical plant model: batter dispenser dynamics + deposition, spreading
 and browning in the pan.
 
-Dispenser model (Rev G5 X carriage, X_carriage_RevG5_review.pdf): a peristaltic
-pump on the carriage, fed by gravity from a bottle on the deck, pushes batter
-through a short outlet to a Luer nozzle fixed ~60 mm above the pan floor.
+Dispenser model (the batter carriage, docs/x_carriage/README.md): a peristaltic
+pump on the carriage, fed by gravity from a bottle hanging behind the beam, pushes
+batter straight down into a steel-tube nozzle fixed ~60 mm above the pan floor.
 The pump displaces batter into a compliant store (pump tubing stretch, trapped
 air) - stored volume V acts like pressure; batter leaves the nozzle at
-Q = V / tau, and only while the (optional) shut-off valve is open (Rev G5 has
-none). It then falls to the pan, which adds to the dead time. The rollers make
+Q = V / tau, and only while the (optional) shut-off valve is open (the carriage
+has none). It then falls to the pan, which adds to the dead time. The rollers make
 the flow pulse once per roller pass, so the ripple follows the rotor (pumped
 volume), not the clock. Flow lags at stroke starts and keeps coming briefly
 after the pump stops unless the pump sucks back.
@@ -41,10 +41,10 @@ class PlantTruth:
     @classmethod
     def preset(cls, name: str, **kw) -> "PlantTruth":
         presets = {
-            # Rev G5 X carriage. ESTIMATES until the pump is measured (scripts/sysid.py, and mL per
+            # The batter carriage. ESTIMATES until the pump is measured (scripts/sysid.py, and mL per
             # revolution into a cup): short outlet, so a short lag; 0.11 s to fall 60 mm plus ~0.02 s
-            # in the pump; two rollers (sheet 1) at an assumed ~1 mL/rev, so one pulse per 0.5 mL.
-            "rev_g5": dict(tau_s=0.3, dead_s=0.13, gain=0.9, pulsation=0.2, pulse_mm3=500.0,
+            # in the pump; two rollers at ~5 mL/rev (config: extruder.mm3_per_unit), so one pulse per 2.5 mL.
+            "rev_g5": dict(tau_s=0.3, dead_s=0.13, gain=0.9, pulsation=0.2, pulse_mm3=2500.0,
                            settle_height_mm=1.6),
             "ideal": dict(tau_s=0.02, dead_s=0.0, gain=1.0, pulsation=0.0, settle_height_mm=1.5,
                           offset_mm=(0.0, 0.0), scale=1.0, flow_noise=0.0),

@@ -24,13 +24,13 @@ $26=250         ; homing debounce, ms
 $27=1.500       ; homing pull-off, mm
 $100=80.000     ; X steps/mm: gcode.xy_steps_per_mm
 $101=80.000     ; Y steps/mm: gcode.xy_steps_per_mm
-$102=3200.000   ; pump steps/unit: 1 unit = 1000 mm3 of batter. MEASURE: gcode.pump_steps_per_unit
+$102=3200.000   ; pump steps/unit: 1 unit = 5000 mm3 of batter. MEASURE: gcode.pump_steps_per_unit
 $110=6000.000   ; X max rate, mm/min: travel_speed_mm_s
 $111=6000.000   ; Y max rate, mm/min
-$112=36.000     ; pump max rate, units/min
+$112=7.200      ; pump max rate, units/min
 $120=800.000    ; X acceleration, mm/s2: accel_mm_s2
 $121=800.000    ; Y acceleration, mm/s2
-$122=28.800     ; pump acceleration, units/s2
-$130=225.000    ; X travel, mm: workspace_mm
+$122=5.760      ; pump acceleration, units/s2
+$130=175.000    ; X travel, mm: workspace_mm
 $131=290.000    ; Y travel, mm: workspace_mm
 $132=100000.000 ; pump travel, units: never reached

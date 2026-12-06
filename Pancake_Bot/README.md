@@ -53,25 +53,27 @@ The site has four pages (`#home`, `#about`, `#sim`, `#design` in the URL open on
 1. **Home**: the title, links to the other pages and the team. Team names are the `<ul id="team">` list in
    `pancakebot/hmi/static/index.html`.
 2. **About**: what the robot does and how to use the simulation.
-3. **Sim**: the only page that commands the robot. Design a pancake, watch the CAD gantry pour it with the Rev G5
+3. **Sim**: the only page that commands the robot. Design a pancake, watch the CAD gantry pour it with the batter
    carriage (same G-code as the real machine), then the camera check, the learning curves, **Train**, and the Results
    tiles: accuracy (mean line error) and precision (its spread) over the last 5 pancakes. While a job runs, the other
    pages lock and a **STOP** button sits under the banner.
 4. **Design**: the whole robot in 3D, labelled, with sliders for both axes and part groups you can hide.
 
-The 3D views need no internet: three.js (r160, MIT) is in `pancakebot/hmi/static/vendor/three/`, and the CAD model is
-`pancakebot/hmi/static/models/prototype_nov30.glb`. To show a newer CAD state, replace that file with a new
-export from `xy-gantry/.../export.py`. Keep the part names (`x_carriage`, `y_carriage_left`, ...), because the
-app moves parts by name. Only the Home page's fonts come from the internet; offline, the title stays in a system font.
+The 3D views need no internet: three.js (r160, MIT) is in `pancakebot/hmi/static/vendor/three/`, and the CAD models are
+`pancakebot/hmi/static/models/prototype_nov30.glb` (frame and gantry) and `x_carriage.glb` (batter carriage). To show a
+newer gantry, replace the first with a new export from `xy-gantry/.../export.py`; keep the part names (`x_carriage`,
+`y_carriage_left`, ...), because the app moves parts by name. For a new carriage, run `scripts/carriage_model.py` on
+the ME team's assembly STLs; `--travel` re-checks the clear travel. Only the Home page's fonts come from the internet; offline, the title stays in a system font.
 
-**Dispenser: the Rev G5 X carriage** ([`X_carriage_RevG5_review.pdf`](../X_carriage_RevG5_review.pdf), 30 Nov 2026).
-A peristaltic pump (Rev J) sits on its motor in the cradle under the X beam. It is fed by gravity from a Ø60 mm bottle
-on the carriage's deck and pushes batter through a short outlet to a Luer nozzle. There is **no Z axis and no valve**:
-the nozzle tip is fixed 139 mm under the beam, and the customer sets the robot's height by hand so it hovers about
-5–7 cm above the pan (`z.draw_mm = 60`). That clears the 40 mm pan wall, so homing and parking outside the pan
-still work. The pump's numbers in the simulator (lag, slip, ~1 mL per turn, two roller pulses per turn) are estimates
-until `scripts/sysid.py` and a measuring cup replace them. The Sim and Design pages draw the carriage from the PDF's
-sheets, since it isn't in the CAD file yet.
+**Dispenser: the batter carriage** (ME team's assembly, 3 Dec 2026: [`docs/x_carriage/README.md`](docs/x_carriage/README.md)).
+The carriage rides the X beam on four V-wheels, and a hanger under it carries a peristaltic pump on its NEMA 17 (GT2
+rotor, two 608 rollers) and a 60 × 50 × 125 mm bottle (≤ 145 mL) behind the beam that feeds the pump by gravity. The
+pump pushes batter straight down into the nozzle, a Ø6.35 steel tube. There is **no Z axis and no valve**: the tip is
+fixed 207 mm under the rail tops, and the customer sets the robot's height by hand so it hovers about 5–7 cm above the
+pan (`z.draw_mm = 60`). That clears the 40 mm pan wall, so homing and parking outside the pan still work. The
+carriage's wheels limit X to 175 mm of travel, so pancakes are at most 160 mm. The pump's numbers in the simulator
+(lag, slip, ~5 mL per turn from the tube's size, two roller pulses per turn) are estimates until `scripts/sysid.py`
+and a measuring cup replace them.
 
 * **LLM:** the offline rule-based parser is the default, and it's what customers and teammates use (no key, no
   internet). For the class demo, an engineer can set `ANTHROPIC_API_KEY` in their shell to use Claude
@@ -88,7 +90,7 @@ sheets, since it isn't in the CAD file yet.
 | `pancakebot/design/` | `spec.py` (the contract the LLM/app fill in), `font.py` (single-stroke font sized for a 3.5 mm bead), `shapes.py` (17 presets), `compose.py` (layout, logo tracing, fills, pancake shape/size), `raster.py` |
 | `pancakebot/llm/intent.py` | Natural language → `DesignSpec` with Claude (strict JSON schema), plus an offline fallback |
 | `pancakebot/planner.py`, `gcode.py` | Mirror for the flip, stroke ordering, resampling, learned flow + registration, G-code for **Marlin** (E axis) or **GRBL** (extruder on Z/A) |
-| `pancakebot/sim/` | G-code motion planner, Rev G5 dispenser dynamics (lag, dead time including the fall from the nozzle, slip, ooze, a pulse per roller pass), batter spreading + browning, synthetic camera with ArUco markers |
+| `pancakebot/sim/` | G-code motion planner, batter-carriage dispenser dynamics (lag, dead time including the fall from the nozzle, slip, ooze, a pulse per roller pass), batter spreading + browning, synthetic camera with ArUco markers |
 | `pancakebot/vision/` | `autocal.py`: marker-free camera calibration (piped batter dots) + pan detection. Also: optional ArUco calibration, batter segmentation (background subtraction), per-stroke width/offset measurement, IoU/F1/fill metrics |
 | `pancakebot/learning/` | Class-level basis-function ILC, pointwise (repeat) ILC, registration ILC, training curricula, extruder system ID |
 | `pancakebot/machine/` | `SimMachine`, `SerialMachine` (G-code to the Arduino over **USB** + the USB webcam), `HILMachine`, `FakeGrbl` (emulates GRBL 1.1 on the Uno, on a pty or TCP), `grbl.py` (the Arduino's GRBL settings, from `machine.json`) |
@@ -104,7 +106,7 @@ sheets, since it isn't in the CAD file yet.
 
 | Backend (HMI → Machine) | Motion | Batter + camera | Use it for |
 |---|---|---|---|
-| Simulation | simulated (from the G-code) | simulated: the CAD's 10" pan, the Rev G5 pump on the carriage, camera on a rear mast | developing, training, demos |
+| Simulation | simulated (from the G-code) | simulated: the CAD's 10" pan, the pump on the batter carriage, camera on a rear mast | developing, training, demos |
 | Robot (Arduino over USB, webcam) | real: GRBL on the Arduino, on its USB port (`/dev/cu.usbmodem…`, `COM3`) | real: the USB webcam at `camera.index` | the final product |
 | Hardware-in-the-loop | **real Arduino** (or `scripts/fake_arduino.py`) | simulated from GRBL's reported positions | bring-up *before batter is loaded* (USB link, homing, timing) |
 
@@ -136,7 +138,7 @@ crashes, the cable comes out or the app sends a bad line:
 * **Buttons on the robot** (wiring: TODO): *Stop* (Hold) pauses mid-stroke and *Start* (Resume) resumes; the
   app waits as long as it's paused. *E-stop* (Abort) resets GRBL (also wire it to cut motor power); mid-move,
   the app ends the job with a message and homes again next time.
-* **Valve (optional):** Rev G5 has none, so the pump reverses to stop drips. A pinch valve can go on GRBL's
+* **Valve (optional):** the carriage has none, so the pump reverses to stop drips. A pinch valve can go on GRBL's
   coolant pin (`M8` / `M9`).
 
 To set up the Arduino, follow [`firmware/grbl/README.md`](firmware/grbl/README.md): flash GRBL 1.1h with two

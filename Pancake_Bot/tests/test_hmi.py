@@ -163,7 +163,7 @@ def test_motion_playback(client):
     f = m["frames"]
     assert len({len(f[k]) for k in ("t", "x", "y", "z", "qc", "q")}) == 1 and len(f["t"]) > 100
     assert all(b >= a for a, b in zip(f["t"], f["t"][1:]))
-    assert not m["cfg"]["z_enabled"] and set(f["z"]) == {m["cfg"]["z_draw_mm"]}   # Rev G5: the nozzle is fixed
+    assert not m["cfg"]["z_enabled"] and set(f["z"]) == {m["cfg"]["z_draw_mm"]}   # no Z axis: the nozzle is fixed
     assert [L["shade"] for L in m["layers"]] == ["dark", "light"]
     assert all(len(L["stroke_t"]) == L["strokes"] for L in m["layers"])   # every stroke start found
     assert m["batter"]["png"] and m["camera_mm"] is not None

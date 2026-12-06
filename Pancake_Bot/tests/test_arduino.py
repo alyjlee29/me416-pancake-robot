@@ -36,7 +36,7 @@ def arduino(grbl_cfg):
 def test_connect_reads_the_grbl_build_and_settings(arduino):
     f, m = arduino
     assert m.firmware.startswith("VER:1.1h") and grbl.ORIGIN_BUILD_OPTION in m.build_options
-    assert m.grbl_settings[130] == 225.0 and m.warnings == [] and "warning" not in m.status()
+    assert m.grbl_settings[130] == 175.0 and m.warnings == [] and "warning" not in m.status()
     assert m.status()["link"] == "tcp" and m.state == "Alarm"          # GRBL's homing lock after power-up
 
 
@@ -80,8 +80,8 @@ def test_settings_that_differ_from_machine_json_are_reported_then_written(grbl_c
     try:
         m = _connect(f, grbl_cfg)
         w = m.status()["warning"]
-        assert "$130 (X travel) is 200.000, not 225.000" in w and "grbl_settings.py --apply" in w
-        assert _settings_script().apply(m, grbl_cfg) == [] and f.settings[130] == 225.0
+        assert "$130 (X travel) is 200.000, not 175.000" in w and "grbl_settings.py --apply" in w
+        assert _settings_script().apply(m, grbl_cfg) == [] and f.settings[130] == 175.0
         m.close()
     finally:
         f.close()
@@ -117,7 +117,7 @@ def test_soft_limit_alarm_ends_the_job_and_rehomes_next_time(arduino):
     """After a limit alarm GRBL ignores everything, even $H, until it is reset: the app resets it first."""
     f, m = arduino
     with pytest.raises(SerialError, match="outside the machine's travel"):
-        m.run_program(["G90", "G0 X300 Y10"])             # X travel is 225 mm
+        m.run_program(["G90", "G0 X300 Y10"])             # X travel is 175 mm
     assert not m.homed and f.critical
     m.run_program(["G0 X10 Y10"])                         # resets, homes again, then works
     assert m.homed and np.allclose(m.mpos[:2], (10, 10), atol=0.01)
@@ -135,7 +135,7 @@ def test_stop_button_on_the_robot_pauses_without_timing_out(arduino):
     m.idle_timeout = 1.0                                  # a paused robot must ignore this (the rest of
     m.home()                                              # the move after Start takes ~0.4 s)
     err = []
-    t = threading.Thread(target=lambda: _run(m, ["G90", "G1 X200 Y200 F600"], err))
+    t = threading.Thread(target=lambda: _run(m, ["G90", "G1 X150 Y200 F600"], err))
     t.start()
     time.sleep(0.15)
     f.press("stop")
@@ -143,7 +143,7 @@ def test_stop_button_on_the_robot_pauses_without_timing_out(arduino):
     assert m.paused and m.status()["paused"] and t.is_alive()
     f.press("start")
     t.join(timeout=10)
-    assert not t.is_alive() and not err and np.allclose(m.mpos[:2], (200, 200), atol=0.01)
+    assert not t.is_alive() and not err and np.allclose(m.mpos[:2], (150, 200), atol=0.01)
 
 
 def test_estop_mid_move_ends_the_job_and_rehomes(arduino):
@@ -151,7 +151,7 @@ def test_estop_mid_move_ends_the_job_and_rehomes(arduino):
     f, m = arduino
     m.home()
     err = []
-    t = threading.Thread(target=lambda: _run(m, ["G90", "G1 X200 Y200 F600"], err))
+    t = threading.Thread(target=lambda: _run(m, ["G90", "G1 X150 Y200 F600"], err))
     t.start()
     time.sleep(0.15)
     f.press("estop")
@@ -165,7 +165,7 @@ def test_hmi_stop_ends_the_program_quietly_and_rehomes(arduino):
     f, m = arduino
     m.home()
     err = []
-    t = threading.Thread(target=lambda: _run(m, ["G90", "G1 X200 Y200 F600", "G1 X10 Y10"], err))
+    t = threading.Thread(target=lambda: _run(m, ["G90", "G1 X150 Y200 F600", "G1 X10 Y10"], err))
     t.start()
     time.sleep(0.15)
     m.stop()

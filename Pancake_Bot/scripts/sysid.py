@@ -20,7 +20,7 @@ from pancakebot.runner import Runner  # noqa: E402
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--sim", help="plant preset: rev_g5 (the Rev G5 carriage pump) | ideal")
+    ap.add_argument("--sim", help="plant preset: rev_g5 (the batter carriage's pump) | ideal")
     ap.add_argument("--port")
     ap.add_argument("--save", action="store_true")
     a = ap.parse_args()

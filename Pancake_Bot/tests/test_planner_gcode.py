@@ -47,14 +47,14 @@ def test_grbl_dialect(grbl_cfg):
 
 
 def test_pump_on_z_by_default(cfg):
-    """Rev G5 has no Z lift, so the pump takes Z (3-axis Arduino GRBL has no A axis)."""
+    """The carriage has no Z lift, so the pump takes Z (3-axis Arduino GRBL has no A axis)."""
     d, _ = compose(DesignSpec(text_lines=["HI"]), cfg)
     txt = "\n".join(full_program(plan(d, cfg, Learner(path=None)), cfg))
     assert cfg.gcode.extruder_axis == "Z" and "G92 Z0" in txt and " A" not in txt
 
 
 def test_fixed_nozzle_never_moves(cfg):
-    """Rev G5 has no Z lift: the nozzle stays put, and passes over the pan wall to park."""
+    """The carriage has no Z lift: the nozzle stays put, and passes over the pan wall to park."""
     d, _ = compose(DesignSpec(text_lines=["HI"], pancake_shape="none"), cfg)
     job = plan(d, cfg, Learner(path=None))
     assert not cfg.z.enabled
@@ -74,7 +74,7 @@ def test_fixed_nozzle_too_low_for_the_pan_wall_is_refused(cfg):
 
 
 def test_nozzle_lifts_for_travel(cfg):
-    """With a Z unit (not on Rev G5) the nozzle drops to pipe and lifts for every travel move."""
+    """With a Z unit (not on this carriage) the nozzle drops to pipe and lifts for every travel move."""
     cfg.z.enabled, cfg.z.draw_mm = True, 2.0
     cfg.gcode.extruder_axis = "A"                   # the lift takes Z, so the pump moves to A
     d, _ = compose(DesignSpec(text_lines=["HI"], pancake_shape="none"), cfg)
@@ -93,12 +93,12 @@ def test_nozzle_lifts_for_travel(cfg):
 
 
 def test_default_config_is_the_prototype(cfg):
-    """config.py defaults == config/machine.json == the CAD prototype's travel, park and pan."""
+    """config.py defaults == config/machine.json == the CAD's travel (with the batter carriage), park and pan."""
     from pancakebot.config import MachineConfig
     assert MachineConfig.load().to_dict() == cfg.to_dict()
-    assert cfg.workspace_mm == (225.0, 290.0) and cfg.pancake_center_mm == (105.0, 145.0)
+    assert cfg.workspace_mm == (175.0, 290.0) and cfg.pancake_center_mm == (85.0, 145.0)
     assert cfg.park_mm == (0.0, 290.0) and cfg.pan.rim_diameter_mm == 254.0
-    assert not cfg.z.enabled and cfg.z.draw_mm == 60.0      # Rev G5: no Z, nozzle ~5-7 cm over the pan
+    assert not cfg.z.enabled and cfg.z.draw_mm == 60.0      # no Z, nozzle ~5-7 cm over the pan
     # the biggest pancake fits the travel with the pan where the CAD has it
     d, _ = compose(DesignSpec(text_lines=["HI"], diameter_mm=cfg.max_diameter_mm), cfg)
     job = plan(d, cfg, Learner(path=None))
