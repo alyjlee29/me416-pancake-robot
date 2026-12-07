@@ -36,7 +36,7 @@ means the LLM can only ask for things the machine can actually draw.
 | "Control pancake size" (8/18) | Size slider of 80–160 mm on every design. Pancake shape is selectable too (circle / heart / star / …) |
 | "Draw simple shapes" (7/18) | **Shapes** class: 17 presets + freehand drawing |
 | "Upload or create designs in an app" (**12/18**) vs. "tell the machine" (2/18) | The **web app is the primary interface**. The LLM is the "Describe it" box inside the app (and is required by the brief) |
-| Use: home (13), food truck (11), events (11) | Cheap hardware (webcam + Arduino), fast setup. A ~4-minute pancake is acceptable for an event queue |
+| Use: home (13), food truck (11), events (11) | Cheap hardware (webcam + an MKS board), fast setup. A ~4-minute pancake is acceptable for an event queue |
 | Price: $100–200 (13/18) | Software must not need expensive sensors. One USB webcam + printed markers handles all sensing |
 
 ## 3. Results so far (simulation)
@@ -87,19 +87,19 @@ on the table needs the rail tops at ~270 mm, and a hob up to ~95 mm tall also fi
 pump turn and the tube's bore; the bottle's capacity (the README says ≤ 145 mL, its outside is ~315 cm³); and the X belt,
 which the carriage clamps 16 mm above the beam's top, ~9 mm under where the CAD's X pulleys run it.
 
-## 4. Interface contract (CAD prototype of 30 Nov: Cartesian gantry with a Y motor on each side, telescoping legs, 10" pan; Arduino + laptop + webcam since 3 Dec)
+## 4. Interface contract (CAD prototype of 30 Nov: Cartesian gantry with a Y motor on each side, telescoping legs, 10" pan; controller board + laptop + webcam since 3 Dec, MKS Gen L since 6 Dec)
 
 Travel, park, pan and frame values come from the CAD prototype (the app's *Design* page).
 The dispenser is the batter carriage (its own model, `x_carriage.glb`, from the ME team's assembly). The camera mast, limit switches and electronics aren't in the CAD yet.
-Electronics (3 Dec): a laptop runs the app and drives an Arduino Uno over USB; a USB webcam on the laptop watches the pan. No Raspberry Pi, ESP32 or Wi-Fi.
+Electronics (6 Dec): a laptop runs the app and drives an MKS Gen L board (it replaced the Arduino Uno) over USB; a USB webcam on the laptop watches the pan. No Raspberry Pi, ESP32 or Wi-Fi.
 
 Software adapts to whatever is built. These values go in `config/machine.json`.
 
 | Item | What software needs | Default in config |
 |---|---|---|
-| Controller | **Arduino Uno + CNC Shield V3 running GRBL 1.1h**, on a USB cable to the laptop. Flash GRBL once with two `config.h` edits (X/Y-only homing, origin at the switches; `firmware/grbl/README.md`). Its settings, `firmware/grbl/settings.txt`, are generated from `machine.json` and written over USB by `scripts/grbl_settings.py --apply`. GRBL owns homing, soft limits and the Stop / Start / E-stop buttons (wiring: TODO in `firmware/grbl/README.md`) | `gcode.dialect = grbl`, `gcode.port` |
-| Axes | X (motor on the left Y carriage), Y (one motor per side; how they are driven and how many Y switches: wiring TODO), **Z = batter pump**. **No nozzle lift**: the batter carriage's nozzle is fixed, so the pump takes Z (GRBL on the Uno has only X, Y, Z). Homing: X and Y to the **front-left** stops. **Never the pump** | `gcode.extruder_axis = Z`, `z.enabled = false` |
-| Pump volume | Run the pump axis (Z) N units into a measuring cup: mm³ per unit (default 5000: one rotor turn, ~5 mL, estimated from the CAD). Motor steps per unit go to GRBL (`$102`) | `extruder.mm3_per_unit`, `gcode.pump_steps_per_unit` |
+| Controller | **MKS Gen L V1.0 running grbl-Mega-5X**, on a USB cable to the laptop. Flash it once with three `config.h` edits (axis names, X/Y-only homing, origin at the switches; `firmware/grbl/README.md`). Its settings, `firmware/grbl/settings.txt`, are generated from `machine.json` and written over USB by `scripts/grbl_settings.py --apply`. GRBL owns homing, soft limits and the Stop / Start / E-stop buttons (`firmware/grbl/README.md`, section 2) | `gcode.dialect = grbl`, `gcode.port` |
+| Axes | X (motor on the left Y carriage, X socket), Y (one motor per side, on the Y and Z sockets: GRBL drives the second as a clone of Y; how many Y switches: TODO), **Z = batter pump** (E1 socket). **No nozzle lift**: the batter carriage's nozzle is fixed, so the pump takes Z. Homing: X and both Y motors to the **front-left** stops. **Never the pump** | `gcode.extruder_axis = Z`, `z.enabled = false` |
+| Pump volume | Run the pump axis (Z) N units into a measuring cup: mm³ per unit (default 5000: one rotor turn, ~5 mL, estimated from the CAD). Motor steps per unit go to GRBL (`$104`) | `extruder.mm3_per_unit`, `gcode.pump_steps_per_unit` |
 | Pump direction | Must reverse (suck-back): the carriage has no nozzle valve | `extruder.pressure_relief` |
 | Nozzle height | Fixed: the tip is 207 mm under the rail tops. The customer sets the robot's height so it hovers ~60 mm (5–7 cm) above the pan floor, which clears the 40 mm pan wall for homing and park: rail tops ~270 mm above a pan on the table, within the legs' 244–364 mm | `z.enabled = false`, `z.draw_mm = 60` |
 | Workspace | The clear travel, **175 × 290 mm** (X −85…+90, Y −145…+145 mm from the middle), counted from the front-left stops. X ends where the carriage's V-wheels reach the Y carriages (`scripts/carriage_model.py --travel`). Pan centre (85, 145) = the nozzle with both axes in the middle | `workspace_mm`, `pancake_center_mm` |
@@ -112,10 +112,10 @@ Software adapts to whatever is built. These values go in `config/machine.json`.
 | Speeds | 20 mm/s drawing, 30 mm/s fills, 100 mm/s travel, 800 mm/s² accel | `*_speed_mm_s`, `accel_mm_s2` |
 
 **Bring-up order (no batter until step 4):**
-1. Motors move: flash GRBL 1.1h on the Arduino with the two `config.h` edits, wire the CNC shield and write the settings (`firmware/grbl/README.md`; until the limit switches are wired, set `gcode.home_cmd` to `""` first, so that neither GRBL, the app nor exported G-code tries to home). Plug in the USB cable and run `scripts/export_gcode.py --square 100 --dry` through a G-code sender. Measure the square to check steps/mm (GT2 belt on 20-tooth pulleys: 40 mm per motor turn), that both Y motors turn the same way (the gantry stays square) and that no axis is mirrored (fix it with `gcode.dir_invert_mask`).
-2. HIL: in the app, pick *Hardware-in-the-loop* and the Arduino's port (filled in when one Arduino is plugged in). The real gantry draws virtual pancakes, which checks the USB link, homing and the vision loop.
+1. Motors move: flash grbl-Mega-5X on the MKS board with the three `config.h` edits, wire it and write the settings (`firmware/grbl/README.md`; until the limit switches are wired, set `gcode.home_cmd` to `""` first, so that neither GRBL, the app nor exported G-code tries to home). Plug in the USB cable, run the first motion test (section 4 there), then `scripts/export_gcode.py --square 100 --dry` through a G-code sender. Measure the square to check steps/mm (GT2 belt on 20-tooth pulleys: 40 mm per motor turn), that both Y motors turn the same way (the gantry stays square) and that no axis is mirrored (fix it with `gcode.dir_invert_mask`).
+2. HIL: in the app, pick *Hardware-in-the-loop* and the MKS board's port (filled in when one board is plugged in). The real gantry draws virtual pancakes, which checks the USB link, homing and the vision loop.
 3. Camera: mount the webcam on the mast, find its index with `scripts/camera_check.py --list` and set `camera.index`, run `scripts/camera_check.py` for resolution, then **Calibrate camera** (needs batter).
-4. Batter: `scripts/sysid.py --port /dev/cu.usbmodem1101 --save` (the Arduino's port) measures the pump's lag. Run the pump axis (Z) 10 units into a measuring cup for `extruder.mm3_per_unit`. Then make real pancakes, starting from the simulation-learned parameters (copy `data/learned/params_sim.json` → `params_hardware.json`).
+4. Batter: `scripts/sysid.py --port /dev/cu.usbserial-110 --save` (the MKS board's port) measures the pump's lag. Run the pump axis (Z) 10 units into a measuring cup for `extruder.mm3_per_unit`. Then make real pancakes, starting from the simulation-learned parameters (copy `data/learned/params_sim.json` → `params_hardware.json`).
 
 ## 5. Four-week plan (16 Nov → ~11 Dec)
 
@@ -144,6 +144,6 @@ Software adapts to whatever is built. These values go in `config/machine.json`.
 ## 7. Decisions needed
 
 1. **Professor:** approve "decorate = batter pancake art, with the shape of the pancake as part of it".
-2. **Nozzle team:** confirm the pump can reverse (the carriage has no valve), measure mL per turn and the bottle's capacity, and line up the X belt with the carriage's clamp (Section 3). Flash **GRBL 1.1h** with the two `config.h` edits on the Arduino (`firmware/grbl/README.md`).
+2. **Nozzle team:** confirm the pump can reverse (the carriage has no valve), measure mL per turn and the bottle's capacity, and line up the X belt with the carriage's clamp (Section 3). Flash **grbl-Mega-5X** with the three `config.h` edits on the MKS board (`firmware/grbl/README.md`).
 3. **Team:** which USB webcam (720p or better, on the mast with a cable long enough to reach the laptop), and one Y switch (gantry squared by hand) or two (GRBL squares it on every homing).
 4. **Team:** an Anthropic API key for the Claude intent feature in the demo (otherwise the offline parser is used).

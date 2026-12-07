@@ -1,20 +1,20 @@
-"""An emulator of the robot's Arduino Uno running GRBL 1.1.
+"""An emulator of the robot's MKS Gen L board running grbl-Mega-5X.
 
 Lets the real streaming code, the HIL loop and the HMI be tested with no
 hardware. Two links:
-  * USB-like: a pseudo-terminal (e.g. /dev/ttys012), like the Arduino's port
+  * USB-like: a pseudo-terminal (e.g. /dev/ttys012), like the board's USB port
   * TCP (network=True): a server on localhost -> "socket://127.0.0.1:<port>",
     for Windows, which has no pseudo-terminals
-It speaks the GRBL protocol (start-up banner, ok/error acks, 15-block planner
+It speaks the GRBL protocol (start-up banner, ok/error acks, 35-block planner
 buffer, '?' status reports with MPos/WCO, '!' / '~' / ctrl-x, `$I` build info,
 `$$` settings) and moves a virtual carriage in real time (optionally sped up).
-Like GRBL on the Uno it has three axes, X, Y and Z (the pump): an A word is
-refused with error:20.
+Like the real build it has five axes, X Y Y A Z (grbl.AXES): status reports
+carry five values, and a letter outside them is refused with error:20.
 
-Like the real Arduino with firmware/grbl/settings.txt, it starts locked until
-$H (homing lock), refuses moves outside the workspace with ALARM:2 (soft limits,
-which also keep the pump from running back past where it was at power-up), and
-the robot's Stop / Start / E-stop buttons (press()) pause, resume and reset it.
+Like the real board with firmware/grbl/settings.txt, it starts locked until
+$H (homing lock), refuses X/Y moves outside the workspace with ALARM:2 (soft
+limits; the pump has none), and the robot's Stop / Start / E-stop buttons
+(press()) pause, resume and reset it.
 """
 from __future__ import annotations
 
@@ -33,21 +33,22 @@ from ..config import MachineConfig
 from ..sim.motion import GcodeParser, trajectory
 from . import grbl
 
-PLANNER_BLOCKS = 15
-BANNER = "\r\nGrbl 1.1h ['$' for help]\r\n"
+PLANNER_BLOCKS = 35
+BANNER = "\r\nGrbl 1.2i ['$' for help]\r\n"
 
 
 class FakeGrbl:
     def __init__(self, cfg: MachineConfig, speedup: float = 1.0, network: bool = False,
                  must_home: bool = True, soft_limits: bool = True, build_options: str | None = "VZ",
-                 settings: dict | None = None, tcp_port: int = 0):
-        """build_options: GRBL's `$I` [OPT:] letters ("VZ" = the Pancake Bot build, "V" = stock GRBL,
+                 axes: str = grbl.AXES, settings: dict | None = None, tcp_port: int = 0):
+        """build_options: GRBL's `$I` [OPT:] letters ("VZ" = the Pancake Bot build, "V" = no origin edit,
         None = GRBL 0.9, which prints no [OPT:] line).
-        settings: the Arduino's EEPROM ($N -> value); default = what scripts/grbl_settings.py writes."""
+        axes: grbl-Mega-5X's [AXS:] letters (grbl.AXES = the Pancake Bot build); "" = GRBL 1.1 (no [AXS:] line, XYZ).
+        settings: the board's EEPROM ($N -> value); default = what scripts/grbl_settings.py writes."""
         if cfg.gcode.dialect != "grbl":
             raise ValueError("FakeGrbl needs cfg.gcode.dialect == 'grbl'")
         if cfg.gcode.extruder_axis.upper() != "Z":
-            raise ValueError("GRBL on the Arduino Uno has only X, Y and Z: the pump must be on Z")
+            raise ValueError("the pump is grbl-Mega-5X's Z axis: set gcode.extruder_axis to Z")
         self.cfg = cfg
         self.speedup = speedup
         self.network = network
@@ -55,6 +56,7 @@ class FakeGrbl:
         self.critical = False           # after a limit alarm: ignores every line until a reset (ctrl-x)
         self.soft_limits = soft_limits
         self.build_options = build_options
+        self.axes = axes
         if settings is None:
             try:
                 settings = {st.num: st.value for st in grbl.settings(cfg)}
@@ -127,16 +129,17 @@ class FakeGrbl:
             pass
 
     def _axes(self, v):
-        """Report the three axes like GRBL on the Uno: X, Y and the pump on Z."""
-        return f"{v[0]:.3f},{v[1]:.3f},{v[2]:.3f}"
+        """One value per axis in [AXS:] order: X, Y, the Y clone, A (no motor) and the pump on Z."""
+        by_letter = {"X": v[0], "Y": v[1], "Z": v[2]}
+        return ",".join(f"{by_letter.get(a, 0.0):.3f}" for a in (self.axes or "XYZ"))
 
     def press(self, button: str):
-        """A physical button on the robot, wired to the CNC shield's control pins."""
-        if button == "stop":            # Hold (A1): feed hold
+        """A physical button on the robot, wired to grbl-Mega-5X's control pins (RAMPS pin map)."""
+        if button == "stop":            # Feed hold (A10)
             self.hold = not self.alarm
-        elif button == "start":         # Resume (A2): cycle start
+        elif button == "start":         # Cycle start (A11)
             self.hold = False
-        elif button == "estop":         # Abort (A0): a reset; mid-move the position is lost -> ALARM:3
+        elif button == "estop":         # Reset (A9): mid-move the position is lost -> ALARM:3
             self._reset()
         else:
             raise ValueError(button)
@@ -241,10 +244,9 @@ class FakeGrbl:
         self._write(f"{alarm}\r\n[MSG:Reset to continue]\r\n")
 
     def _inside(self, p) -> bool:
-        """GRBL's soft limits with the Pancake Bot build: 0..travel on every axis. The pump's travel
-        ($132) is never reached, but it can't run back past where it was at power-up."""
+        """GRBL's soft limits with the Pancake Bot build: 0..travel on X and Y; none on the pump ($134=0)."""
         W, H = self.cfg.workspace_mm
-        return -1e-6 <= p[0] <= W + 1e-6 and -1e-6 <= p[1] <= H + 1e-6 and p[2] >= -1e-6
+        return -1e-6 <= p[0] <= W + 1e-6 and -1e-6 <= p[1] <= H + 1e-6
 
     def _line(self, line: str):
         self.lines_received += 1
@@ -260,10 +262,12 @@ class FakeGrbl:
             self._write("ok\r\n")
             return
         elif u == "$I":                  # build info: version and compile-time options
-            if self.build_options is None:                          # GRBL 0.9: no [OPT:] line
-                self._write("[0.9j.20160303:]\r\nok\r\n")
+            axs = f"[AXS:{len(self.axes)}:{self.axes}]\r\n" if self.axes else ""
+            if self.build_options is None:                          # like GRBL 0.9: no [OPT:] line
+                self._write(f"[0.9j.20160303:]\r\n{axs}ok\r\n")
             else:
-                self._write(f"[VER:1.1h.20190825:]\r\n[OPT:{self.build_options},15,128]\r\nok\r\n")
+                ver = "1.2i.20260521" if self.axes else "1.1h.20190825"
+                self._write(f"[VER:{ver}:]\r\n{axs}[OPT:{self.build_options},{PLANNER_BLOCKS},255,0]\r\nok\r\n")
             return
         elif u == "$$":                  # settings, as stored in EEPROM
             self._write("".join(f"${n}={grbl.fmt(n, v)}\r\n" for n, v in sorted(self.settings.items())) + "ok\r\n")
@@ -283,7 +287,7 @@ class FakeGrbl:
         if self.alarm:
             self._write("error:9\r\n")   # G-code locked out during alarm
             return
-        if re.search(r"A\s*[-+.\d]", u):  # no A axis on the Uno: unsupported word
+        if set(re.findall(r"([ABC])\s*[-+.\d]", u)) - set(self.axes):   # not an axis of this build
             self._write("error:20\r\n")
             return
         moves = self.parser.parse([u])

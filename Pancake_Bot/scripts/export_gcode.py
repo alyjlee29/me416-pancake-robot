@@ -31,7 +31,7 @@ def main():
     g.add_argument("--square", type=float, help="calibration square side (mm)")
     ap.add_argument("--diameter", type=float, default=150)
     ap.add_argument("--dialect", choices=["marlin", "grbl"])
-    ap.add_argument("--axis", help="GRBL pump axis letter (Z on the Arduino Uno; A on a 4-axis board)")
+    ap.add_argument("--axis", help="GRBL pump axis letter (Z on the robot's MKS board; A with a nozzle lift)")
     ap.add_argument("--dry", action="store_true", help="no extrusion (motion test)")
     ap.add_argument("--no-base", action="store_true", help="skip the pancake base fill")
     ap.add_argument("--learned", default="sim", help="which learned params to apply: sim|hil|hardware|none")

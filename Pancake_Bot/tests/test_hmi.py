@@ -67,7 +67,7 @@ def test_bad_hardware_port_falls_back_to_sim(client):
 
 
 def test_the_robot_is_an_arduino_on_usb(client, monkeypatch):
-    """No Wi-Fi option any more; with no port given the app looks for the Arduino by its USB id."""
+    """No Wi-Fi option any more; with no port given the app looks for the MKS board by its USB id."""
     import serial.tools.list_ports as lp
     monkeypatch.setattr(lp, "comports", lambda: [])          # nothing plugged in
     assert client.post("/api/machine", json={"kind": "wifi", "address": "fluidnc.local"}).status_code == 400
@@ -83,11 +83,11 @@ def test_connecting_warns_when_the_arduino_settings_differ(client):
     from pancakebot.machine.fake_grbl import FakeGrbl
     cfg = MachineConfig.load()
     eeprom = {s.num: s.value for s in grbl.settings(cfg)}
-    eeprom[102] = 1000.0                                      # pump steps changed by hand on the robot
+    eeprom[104] = 1000.0                                      # pump steps changed by hand on the robot
     f = FakeGrbl(cfg, network=True, settings=eeprom).start()
     try:
         m = client.post("/api/machine", json={"kind": "hil", "address": f.port}).json()
-        assert m["kind"] == "hil" and "$102 (pump steps/unit) is 1000.000" in m["warning"]
+        assert m["kind"] == "hil" and "$104 (pump steps/unit) is 1000.000" in m["warning"]
     finally:
         client.post("/api/machine", json={"kind": "sim"})
         f.close()

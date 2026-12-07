@@ -1,14 +1,14 @@
-"""The Arduino's GRBL settings (firmware/grbl/settings.txt), made from config/machine.json.
+"""The MKS board's GRBL settings (firmware/grbl/settings.txt), made from config/machine.json.
 
   python scripts/grbl_settings.py                                   # (re)write settings.txt
   python scripts/grbl_settings.py --check                           # exit 1 if it is out of date
-  python scripts/grbl_settings.py --apply --port /dev/cu.usbmodem1101   # write them to the Arduino
-  python scripts/grbl_settings.py --show --port COM3                # only compare the Arduino with machine.json
+  python scripts/grbl_settings.py --apply --port /dev/cu.usbserial-110   # write them to the board
+  python scripts/grbl_settings.py --show --port COM3                # only compare the board with machine.json
 
-Flash GRBL 1.1h with the edits in firmware/grbl/README.md first. GRBL keeps its settings in
-the Arduino's EEPROM, so --apply is needed once, and again whenever machine.json changes
+Flash grbl-Mega-5X with the edits in firmware/grbl/README.md first. GRBL keeps its settings in
+the board's EEPROM, so --apply is needed once, and again whenever machine.json changes
 (the app warns when they differ). Close the app (or pick Simulation in it) first: only one
-program can use the Arduino's port at a time.
+program can use the board's port at a time.
 """
 import argparse
 import sys
@@ -39,9 +39,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", type=Path, default=OUT)
     ap.add_argument("--check", action="store_true", help="only check that settings.txt is up to date")
-    ap.add_argument("--apply", action="store_true", help="write the settings to the Arduino on --port")
-    ap.add_argument("--show", action="store_true", help="compare the Arduino on --port with machine.json")
-    ap.add_argument("--port", help="the Arduino's port (default: gcode.port, or the one Arduino plugged in)")
+    ap.add_argument("--apply", action="store_true", help="write the settings to the MKS board on --port")
+    ap.add_argument("--show", action="store_true", help="compare the MKS board on --port with machine.json")
+    ap.add_argument("--port", help="the board's port (default: gcode.port, or the one board plugged in)")
     a = ap.parse_args()
     cfg = MachineConfig.load()
     text = grbl.render(cfg)
@@ -59,7 +59,7 @@ def main():
     from pancakebot.machine.serial_machine import SerialError, SerialMachine, find_arduino
     port = a.port or cfg.gcode.port or find_arduino()
     if not port:
-        sys.exit("give --port (the Arduino's port: /dev/cu.usbmodem... on a Mac, COM3 on Windows)")
+        sys.exit("give --port (the MKS board's port: /dev/cu.usbserial-... on a Mac, COM3 on Windows)")
     m = SerialMachine(cfg, port=port, ack_timeout=10)
     try:
         m.connect()
