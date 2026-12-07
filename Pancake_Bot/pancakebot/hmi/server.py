@@ -113,6 +113,7 @@ class State:
         self.busy = False
         self.job_thread = None
         self.events: list[dict] = []
+        self.event_id = 0
         self.images: dict[str, bytes] = {}
         self.last_summary = None
         self.motion = None              # 3D playback of the last pancake (see hmi/motion.py)
@@ -165,7 +166,9 @@ class State:
                              calib_path=DATA_DIR / "calibration" / f"camera_{new.kind}.json")
 
     def event(self, e: dict):
-        e = dict(e, t=round(time.time(), 2))
+        # id: increasing, and past any earlier server run's ids, so the page can tell new events from seen ones
+        self.event_id = max(self.event_id + 1, int(time.time() * 1000))
+        e = dict(e, t=round(time.time(), 2), id=self.event_id)
         self.events.append(e)
         self.events = self.events[-80:]
 
@@ -248,9 +251,11 @@ def create_app(cfg: MachineConfig | None = None, allowed_hosts=()) -> FastAPI:
     def store_result(res):
         st.last_summary = res.meas.summary() | {"title": res.job.design.title, "stats": res.job.stats,
                                                 "report": res.report}
-        for k, v in res.frames.items():
-            if k.startswith("overlay"):
-                st.put_image("overlay", v)
+        overlays = [v for k, v in res.frames.items() if k.startswith("overlay")]
+        if overlays:
+            st.put_image("overlay", overlays[-1])
+        else:
+            st.images.pop("overlay", None)       # a plain pancake: don't show the last one's overlay as its own
         last = [k for k in res.frames if k.startswith("layer")]
         if last:
             st.put_image("camera", res.frames[last[-1]])
@@ -293,7 +298,8 @@ def create_app(cfg: MachineConfig | None = None, allowed_hosts=()) -> FastAPI:
 
     @app.post("/api/intent")
     def intent(req: IntentReq):
-        spec, source = interpret(req.prompt, has_image=bool(req.image_id), diameter_mm=req.diameter_mm)
+        spec, source = interpret(req.prompt, has_image=bool(req.image_id), diameter_mm=req.diameter_mm,
+                                 d_range=(cfg.min_diameter_mm, cfg.max_diameter_mm))
         spec = resolve_image(spec, req.image_id)
         return {"spec": spec.model_dump(), "source": source}
 
@@ -457,7 +463,8 @@ def create_app(cfg: MachineConfig | None = None, allowed_hosts=()) -> FastAPI:
                             for c, v in d["classes"].items()},
                 "offset_mm": d["machine"]["offset_mm"], "features": list(F.FEATURES),
                 # one entry per pancake, for the Results tiles (older entries have no metrics)
-                "trials": [{"score": h.get("score"), "line_err_mm": h.get("line_err_mm"), "width_err": h.get("width_err")}
+                "trials": [{"score": h.get("score"), "line_err_mm": h.get("line_err_mm"),
+                            "line_found": h.get("line_found"), "width_err": h.get("width_err")}
                            for h in d["machine"]["history"][-50:]],
                 "repeat_designs": len({k.split(":")[0] for k in d["repeat"]})}
 

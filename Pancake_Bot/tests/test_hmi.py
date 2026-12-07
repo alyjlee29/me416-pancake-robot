@@ -40,6 +40,20 @@ def test_run_and_learning(client):
     assert client.get("/api/image/overlay.jpg").headers["content-type"] == "image/jpeg"
     L = client.get("/api/learning").json()
     assert L["classes"]["text"]["trials"] == 1
+    # a plain pancake has no overlay of its own: the last one's must not stand in for it
+    client.post("/api/run", json={"spec": {"diameter_mm": 100}, "mode": "off"})
+    wait_idle(client)
+    imgs = client.get("/api/status").json()["images"]
+    assert "overlay" not in imgs and "camera" in imgs
+
+
+def test_event_ids_increase(client):
+    """The page toasts events newer than the last id it saw; timestamps alone can tie."""
+    st = client.app.state.pb
+    for _ in range(5):
+        st.event({"stage": "x"})
+    ids = [e["id"] for e in st.events]
+    assert all(b > a for a, b in zip(ids, ids[1:])) and ids[0] >= int(time.time() * 1000) - 5000
 
 
 def test_upload_rejects_non_images(client):
@@ -163,7 +177,8 @@ def test_motion_playback(client):
     f = m["frames"]
     assert len({len(f[k]) for k in ("t", "x", "y", "z", "qc", "q")}) == 1 and len(f["t"]) > 100
     assert all(b >= a for a, b in zip(f["t"], f["t"][1:]))
-    assert not m["cfg"]["z_enabled"] and set(f["z"]) == {m["cfg"]["z_draw_mm"]}   # Rev G5: the nozzle is fixed
+    assert not m["cfg"]["z_enabled"] and set(f["z"]) == {m["cfg"]["z_draw_mm"]}   # no Z axis: the nozzle is fixed
+    assert m["cfg"]["mm3_per_unit"] > 0 and m["cfg"]["capacity_mm3"] > 0      # the rotor and bottle follow machine.json
     assert [L["shade"] for L in m["layers"]] == ["dark", "light"]
     assert all(len(L["stroke_t"]) == L["strokes"] for L in m["layers"])   # every stroke start found
     assert m["batter"]["png"] and m["camera_mm"] is not None
@@ -218,6 +233,7 @@ def test_results_metrics(client):
     assert 0 < last["line_err_mm"] < 5
     t = client.get("/api/learning").json()["trials"]
     assert len(t) == 1 and t[0]["line_err_mm"] == pytest.approx(last["line_err_mm"], abs=1e-3)
+    assert 0.5 < last["line_found"] <= 1 and t[0]["line_found"] == pytest.approx(last["line_found"], abs=1e-3)
     assert t[0]["score"] == pytest.approx(last["score"], abs=0.1) and t[0]["width_err"] is not None
 
 
@@ -228,7 +244,8 @@ def test_learning_reads_old_history(tmp_path, monkeypatch):
     (tmp_path / "learned" / "params_sim.json").write_text(json.dumps(
         {"machine": {"offset_mm": [0, 0], "history": [{"t": 0, "offset_meas": None}]}}))
     c = TestClient(server.create_app(), base_url="http://127.0.0.1:8000")
-    assert c.get("/api/learning").json()["trials"] == [{"score": None, "line_err_mm": None, "width_err": None}]
+    assert c.get("/api/learning").json()["trials"] == [{"score": None, "line_err_mm": None, "line_found": None,
+                                                         "width_err": None}]
 
 
 def test_pages_served(client):

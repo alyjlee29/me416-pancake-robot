@@ -11,7 +11,8 @@ def test_offline_professor_example():
 
 def test_offline_misc():
     assert intent.interpret_offline("heart-shaped pancake for my valentine Sarah").pancake_shape == "heart"
-    assert intent.interpret_offline("write 'GO TEAM' on a big one").diameter_mm == 190
+    assert intent.interpret_offline("write 'GO TEAM' on a big one").diameter_mm == 160     # the biggest allowed
+    assert intent.interpret_offline("a big one", d_range=(80, 140)).diameter_mm == 140
     assert intent.interpret_offline("my logo please", has_image=True).image_id == "__uploaded__"
     assert intent.interpret_offline("Congratulations on graduating, Priya!").text_lines == ["CONGRATS", "PRIYA"]
 
@@ -44,9 +45,10 @@ def test_claude_path_parses_structured_output(monkeypatch):
                                    content=[SimpleNamespace(type="text", text=json.dumps(payload))])
 
     monkeypatch.setattr(intent, "_client", lambda: SimpleNamespace(beta=SimpleNamespace(messages=FakeMessages())))
-    spec, src = intent.interpret("I want a birthday cake for Bob")
+    spec, src = intent.interpret("I want a birthday cake for Bob", d_range=(80, 160))
     assert src == "claude" and spec.text_lines[2] == "BOB" and spec.icons[0].name == "cake"
     assert seen["model"] == "claude-opus-5-5"
+    assert "Allowed pancake sizes: 80-160 mm." in seen["messages"][0]["content"] and "200" not in seen["system"]
     assert seen["output_config"]["format"]["schema"]["additionalProperties"] is False
 
 

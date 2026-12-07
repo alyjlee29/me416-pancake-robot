@@ -88,7 +88,8 @@ class Learner:
         """One entry per finished pancake: the Results tiles (/api/learning trials) read these."""
         h = self.data["machine"]["history"]
         h.append({"t": stamp, "offset_meas": None if meas.offset_mm is None else np.round(meas.offset_mm, 3).tolist(),
-                  "score": meas.score, "line_err_mm": meas.line_err_mm, "width_err": meas.width_rel_rmse})
+                  "score": meas.score, "line_err_mm": meas.line_err_mm, "line_found": meas.line_found,
+                  "width_err": meas.width_rel_rmse})
         self.data["machine"]["history"] = h[-300:]
 
     def reset(self, cls: str | None = None):

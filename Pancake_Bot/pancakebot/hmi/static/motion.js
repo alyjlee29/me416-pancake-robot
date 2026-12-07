@@ -2,8 +2,8 @@
 //   Design page          the CAD prototype of the X/Y/Z gantry (30 Nov 2026), moved by hand. Its dimensions
 //                        are the true ones: config/machine.json takes its travel, pan and park from it.
 //   Sim page             the same model driven by a real job: the gantry follows the simulated G-code,
-//                        carrying the Rev G5 batter carriage (pump, bottle, fixed nozzle; drawn from its
-//                        review sheets), batter appears where the simulated dispenser put it, the camera
+//                        carrying the batter carriage (pump, bottle, fixed nozzle; the ME team's assembly,
+//                        x_carriage.glb), batter appears where the simulated dispenser put it, the camera
 //                        photographs each layer and the learner scores the pancake.
 // Loaded as an ES module after app.js, which provides window.pancake (shared state and helpers).
 import * as THREE from "three";
@@ -15,31 +15,29 @@ const $ = (s, e = document) => e.querySelector(s);
 const $$ = (s, e = document) => [...e.querySelectorAll(s)];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const MODEL_URL = "/static/models/prototype_nov30.glb";
+const CARRIAGE_URL = "/static/models/x_carriage.glb";    // batter carriage, from scripts/carriage_model.py
 
 // ------------------------------------------------------------ CAD facts (prototype, 30 Nov 2026)
 // CAD machine coordinates in mm: x to the right, y toward the back, z up, rail tops at z = 0.
 const X = 378.8, Y = 430.8, H = 12.7, R = 25.4, YB = 215, ZB = 40.4, ZYB = 20.75, ZXB = 75,
       ZFLOOR = -296.5, GROUND = -304, YM = Y + 33.42, XR = X - H, XL = H;
-// Clear travel in mm from the middle, from the prototype's collision check (5 mm steps).
-const TRAVEL = {x: [-105, 120], y: [-145, 145]};
+// Clear travel in mm from the middle, in 5 mm steps: Y from the prototype's collision check, X from
+// scripts/carriage_model.py --travel (the batter carriage's V-wheels reach the Y carriages).
+const TRAVEL = {x: [-85, 90], y: [-145, 145]};
 // X carriage centre with both axes in the middle (on the X beam's centreline).
 const CARRIAGE = [189.15, 214.9];
-// Rev G5 batter carriage (X_carriage_RevG5_review.pdf, 30 Nov 2026), which replaces the CAD's X carriage
-// and Z spool on the Sim page. No Z axis: the nozzle tip is fixed 139 mm under the beam (sheet 2). Its offset
-// from the carriage centre isn't dimensioned on the sheets: ~35 mm toward the front, read off the renders.
-const BEAM_BOTTOM = ZB - H;                // the X beam's underside, 27.7 mm over the rail tops
-const TIP_Z = BEAM_BOTTOM - 139;           // nozzle tip
-const NOZZLE_OFF = [0, -35];               // nozzle relative to the carriage centre (x, y), estimated
-const LEG_RANGE_DOWN = 60;                 // the legs can lower the frame 60 mm from the CAD's setting (304 -> 244)
-const ROTOR_MM3_PER_TURN = 1000;           // assumed ~1 mL of batter per pump turn (two rollers), as in the sim
-const BOTTLE_START_MM3 = 250000;           // illustration: the bottle starts each replay with 250 mL
+// The batter carriage (ME team's assembly, 3 Dec 2026: docs/x_carriage/README.md) replaces the CAD's X carriage
+// and Z spool. No Z axis: the nozzle, a Ø6.35 steel tube, is fixed with its tip 247 mm under the beam's centre.
+const TIP_Z = ZB - 247;                    // nozzle tip, 207 mm under the rail tops
+const NOZZLE_OFF = [-7, -36.3];            // nozzle relative to the carriage centre (x, y)
+const BOTTLE_FULL = 120;                   // the batter's highest level in the bottle, mm
 // G-code (0, 0): the nozzle with both axes at their front-left stops (home). config/machine.json
 // uses the same frame: workspace_mm = the clear travel, pancake_center_mm = the nozzle with both
 // axes in the middle.
 const HOME = [CARRIAGE[0] + TRAVEL.x[0] + NOZZLE_OFF[0], CARRIAGE[1] + TRAVEL.y[0] + NOZZLE_OFF[1]];
 const CAD_PAN = {rim: 254, wall: 40};      // the CAD's reference pan: 10", centred under the frame, on the table
 const PAN_FLOOR = GROUND + 3;              // its cooking surface (the Sim page raises the pan to the nozzle instead)
-const OLD_XCAR = ["x_carriage", "z_motor", "z_shaft", "z_spool"];   // CAD parts Rev G5 replaces (hidden on both pages)
+const OLD_XCAR = ["x_carriage", "z_motor", "z_shaft", "z_spool"];   // CAD parts the batter carriage replaces (hidden on both pages)
 
 const GANTRY = ["y_carriage_left", "y_carriage_right", "x_beam", "x_motor", "x_shaft", "x_pulleys", "x_belt", "x_carriage", "z_motor", "z_shaft", "z_spool"];
 const XCAR = ["x_carriage", "z_motor", "z_shaft", "z_spool"];
@@ -49,7 +47,7 @@ const GROUPS = {
   "Y drive": ["y_motor_holders", "caps", "y_motors", "y_shafts", "y_pulleys"],
   "Belts": ["y_belts", "x_belt"],
   "Gantry": ["y_carriage_left", "y_carriage_right", "x_beam", "x_motor", "x_shaft", "x_pulleys"],
-  "Batter carriage": [],                  // the Rev G5 carriage is drawn, not a CAD part (initMechanics toggles it)
+  "Batter carriage": [],                  // its own model, not a CAD part (initMechanics toggles it)
   "Pan": ["pan_reference"],
 };
 const PARTS = [
@@ -61,8 +59,10 @@ const PARTS = [
   ["y_belts", "GT2 belts", "3"], ["y_carriage_left", "Left Y carriage (mkIV) + X motor", "1"],
   ["y_carriage_right", "Right Y carriage (Mirror mkIII) + X idler", "1"], ["x_beam", "X beam, 316 mm rail", "1"],
   ["pan_reference", "10 in pan, reference only", "—"],
-  // drawn parts: fixed colours (the Rev G5 materials in buildRevG5)
-  [null, "Rev G5 batter carriage", "1", "#c98d2e"], [null, "Peristaltic pump (Rev J)", "1", "#2f5d9c"], [null, "Batter bottle", "1", "#dfe9f3"],
+  // the batter carriage (x_carriage.glb), in its colours (scripts/carriage_model.py)
+  [null, "X carriage: slider, wheel bars, 4 V-wheels Ø24", "1", "#b8342c"], [null, "Hanger: front, rear upper, rear lower", "1", "#2f5d9c"],
+  [null, "Peristaltic pump: GT2 rotor, 2 × 608 rollers", "1", "#3c4550"], [null, "Pump motor, NEMA 17", "1", "#1d1e21"],
+  [null, "Bottle 60 × 50 × 125 (≤ 145 mL) + holder", "1", "#c98d2e"], [null, "Nozzle: Ø6.35 steel tube, 48 mm", "1", "#8d99a6"],
 ];
 // labels: [text, [x,y,z] in CAD coords or a function giving a world point, moves with: s(tatic) / g(antry) / x (carriage)]
 const LABELS = [
@@ -198,7 +198,7 @@ class Viewer {
     this.occl.set(L, hit); return hit;
   }
   updateLabels() {
-    const w = this.stage.clientWidth, h = this.stage.clientHeight, v = this.v;
+    const w = this.stage.clientWidth, h = this.stage.clientHeight, v = this.v, shown = [];
     for (const L of this.labs) {
       if (!this.showLabels) { L.el.classList.add("hide"); continue; }
       if (typeof L.p === "function") {
@@ -212,7 +212,30 @@ class Viewer {
       v.project(this.cam);
       const vis = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 && (!g || this.groupOn[g] !== false) && !this.occluded(L, world);
       L.el.classList.toggle("hide", !vis);
-      if (vis) { L.el.style.left = ((v.x + 1) / 2 * w) + "px"; L.el.style.top = ((1 - v.y) / 2 * h) + "px"; }
+      if (vis) {
+        L.x = (v.x + 1) / 2 * w; L.y = (1 - v.y) / 2 * h;
+        L.el.style.left = L.x + "px"; L.el.style.top = L.y + "px"; shown.push(L);
+      }
+    }
+    this.unstack(shown);
+  }
+  // Labels whose boxes would overlap: the one anchored lower keeps the short leader, the other's leader
+  // grows until its box clears every box below it.
+  unstack(shown) {
+    const LEAD = 16, DOT = 3, placed = [];
+    for (const L of shown.sort((a, b) => b.y - a.y)) {
+      if (!L.w) { const s = L.el.firstChild; L.w = s.offsetWidth + 6; L.h = s.offsetHeight + 2; }
+      let lead = LEAD;
+      for (let moved = true; moved && lead < 200;) {
+        moved = false;
+        const bottom = L.y - DOT - lead;
+        for (const P of placed)
+          if (Math.abs(P.x - L.x) < (P.w + L.w) / 2 && bottom > P.top && bottom - L.h < P.bottom) {
+            lead = L.y - DOT - P.top; moved = true;
+          }
+      }
+      placed.push({x: L.x, w: L.w, top: L.y - DOT - lead - L.h, bottom: L.y - DOT - lead});
+      if (L.lead !== lead) { L.lead = lead; L.el.children[1].style.height = lead + "px"; }
     }
   }
 }
@@ -247,14 +270,14 @@ function webglFailed(stage, e) {
 // ------------------------------------------------------------ page 2: mechanical motion (the prototype)
 function initMechanics() {
   const root = $("#view-motion"), stage = $("#m-stage");
-  const car = buildRevG5(); fillBottle(car, 0);              // today's carriage replaces the CAD's X carriage + Z
+  const car = buildCarriage(() => fillBottle(car));         // replaces the CAD's X carriage + Z
   const onCar = (x, y, z) => () => car.visible ? car.localToWorld(L3(x, y, z)) : null;
   const labels = [...LABELS,
-    ["Rev G5 X carriage", onCar(37, -40, 118), "x"], ["Bottle", onCar(0, 33, 205), "x"],
-    ["Pump (Rev J)", onCar(-36, -54, -1), "x"], ["Nozzle (fixed, no Z)", onCar(NOZZLE_OFF[0], NOZZLE_OFF[1], TIP_Z + 4), "x"]];
+    ["X carriage, 4 V-wheels", onCar(46, -30, ZB + 30), "x"], ["Bottle ≤ 145 mL", onCar(30, 66, ZB - 100), "x"],
+    ["Peristaltic pump + NEMA 17", onCar(-42.5, -57.2, ZB - 125), "x"], ["Nozzle (fixed, no Z)", onCar(NOZZLE_OFF[0], NOZZLE_OFF[1], TIP_Z + 4), "x"]];
   let viewer;
   try { viewer = new Viewer(stage, labels); } catch (e) { webglFailed(stage, e); return null; }
-  viewer.frame = {y: -10, dist: 1450};                       // fit the bottle on top of the carriage
+  viewer.frame = {y: -90, dist: 1450};                       // fit the frame and the carriage hanging under it
   viewer.setView("iso");
   viewer.scene.add(car);
   bindToolbar(root, viewer);
@@ -315,91 +338,29 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-// ------------------------------------------------------------ Rev G5 batter carriage (drawn from its review sheets)
-// Built in carriage-local CAD mm: x along the beam, y toward the back, z up (rail tops = 0, as in the CAD),
-// origin on the X beam's centreline at the carriage centre. Part sizes, fits and the 139 mm tip drop come
-// from sheets 2-4; positions the sheets don't dimension are read off the renders. A drawing, not the CAD.
+// ------------------------------------------------------------ batter carriage (the ME team's assembly)
+// x_carriage.glb has its origin on the X beam's centreline. It hangs in a group whose local frame is CAD mm
+// (x along the beam, y toward the back, z up, rail tops = 0), so the group moves like the old X carriage.
 const L3 = (x, y, z) => new THREE.Vector3(x, z, -y);
-function fillBottle(car, usedMm3) {
-  const b = car.userData.batter, area = Math.PI * b.userData.r ** 2;
-  const h = clamp((BOTTLE_START_MM3 - usedMm3) / area, 2, b.userData.hMax);
-  b.scale.y = h; b.position.y = b.userData.z0 + h / 2;
+let carBuf = null;
+const carriageBuffer = () => carBuf ||= fetch(CARRIAGE_URL).then(r => {
+  if (!r.ok) throw new Error(`carriage model: HTTP ${r.status}`);
+  return r.arrayBuffer();
+}).catch(e => { carBuf = null; throw e; });
+// The batter level drops as the pump moves batter out. Each replay starts with a full bottle
+// (extruder.capacity_mm3 in machine.json).
+function fillBottle(car, usedMm3 = 0, capacityMm3 = 1) {
+  const b = car.userData.batter;
+  if (b) b.scale.y = clamp(BOTTLE_FULL * (1 - usedMm3 / capacityMm3), 2, BOTTLE_FULL);
 }
-function buildRevG5() {
+function buildCarriage(onReady) {
   const g = new THREE.Group();
-  const mat = (color, o = {}) => new THREE.MeshStandardMaterial({color, roughness: 0.55, ...o});
-  const red = mat(0xb8342c), blue = mat(0x2f5d9c), gold = mat(0xc98d2e), slate = mat(0x3c4550), green = mat(0x3f9a4c),
-        black = mat(0x1d1e21, {roughness: 0.4}), ring = mat(0xc27b3c), wheel = mat(0xe2e4e7, {roughness: 0.35}),
-        steel = mat(0x7f95a8, {metalness: 0.6, roughness: 0.35}), brass = mat(0xc9a45c, {metalness: 0.3, roughness: 0.4}),
-        luer = mat(0xf2f2ee, {transparent: true, opacity: 0.8}),
-        glass = mat(0xdfe9f3, {transparent: true, opacity: 0.28, roughness: 0.1, depthWrite: false}),
-        lid = mat(0xb9c4cc, {transparent: true, opacity: 0.35, roughness: 0.2, depthWrite: false});
-  const add = (o, x, y, z) => { o.position.copy(L3(x, y, z)); g.add(o); return o; };
-  const box = (x0, x1, y0, y1, z0, z1, m) =>
-    add(new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, z1 - z0, y1 - y0), m), (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-  const vcyl = (x, y, z0, z1, r, m, rTop = r) =>          // vertical cylinder (or cone)
-    add(new THREE.Mesh(new THREE.CylinderGeometry(rTop, r, z1 - z0, 36), m), x, y, (z0 + z1) / 2);
-  const ycyl = (x, z, y0, y1, r, m) => {                   // cylinder on a front-back axis
-    const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, y1 - y0, 48), m); o.rotation.x = Math.PI / 2;
-    return add(o, x, (y0 + y1) / 2, z);
-  };
-  const tube = (pts, r, m) => g.add(new THREE.Mesh(
-    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(q => L3(...q))), 80, r, 10, false), m));
-  const top = ZB + H, slider = top + 16.8;               // beam top; slider top (0.8 mm gap + 16 mm)
-  // A slider on the beam (62 x 46 x 16); F wheel bars at its ends; Ø24 V-wheels riding in the beam's side slots
-  box(-31, 31, -23, 23, top + 0.8, slider, red);
-  for (const sx of [-1, 1]) {
-    box(sx * 31, sx * 47, -30.5, 30.5, top + 0.8, top + 15.8, red);
-    for (const sy of [-1, 1]) {
-      vcyl(sx * 39, sy * 21.7, ZB - 5.25, ZB + 5.25, 12, wheel);
-      vcyl(sx * 39, sy * 21.7, BEAM_BOTTOM - 4, top + 19, 2.5, black);        // M5 axle
-    }
-  }
-  // B cradle: front frame and rear brace around the beam, and the tray under it that carries the pump motor
-  const tray = -26, motorTop = BEAM_BOTTOM - 7.8, pz = motorTop - 21.15;  // motor top 7.8 mm under the beam (sheet 4)
-  box(-25, 25, -29, -23.5, tray, slider, blue);
-  box(-25, 25, 16.5, 21.5, tray, top - 0.5, blue);
-  box(-25, 25, -29, 21.5, tray, tray + 3.5, blue);
-  for (const sx of [-1, 1]) box(sx * 21.7, sx * 25, -23.5, 16.5, tray + 3.5, 6, blue);
-  box(-21.15, 21.15, -23.5, 16.5, motorTop - 42.3, motorTop, black);     // pump motor (NEMA 17 face)
-  // Rev J peristaltic pump, bolted straight onto the motor: body, ring, clear lid; rotor + tube inside
-  ycyl(0, pz, -43, -29, 36, black);
-  ycyl(0, pz, -50, -43, 37.5, ring);
-  ycyl(0, pz, -54, -50, 35, lid);
-  add(new THREE.Mesh(new THREE.TorusGeometry(25, 3, 10, 56), brass), 0, -47, pz);      // squeezed tube
-  const rotor = add(new THREE.Group(), 0, -47, pz);
-  rotor.add(new THREE.Mesh(new THREE.BoxGeometry(44, 12, 5), wheel));
-  for (const sx of [-1, 1]) {                                                     // two rollers
-    const r = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 7, 24), mat(0x9aa3ab, {metalness: 0.4}));
-    r.rotation.x = Math.PI / 2; r.position.x = sx * 19; rotor.add(r);
-  }
-  // D nozzle holder: on the pump's lower bolts, down and back under the pump to the Luer collar
-  const [nx, ny] = NOZZLE_OFF;
-  box(-26, 26, -58, -54, pz - 36, pz - 12, green);
-  box(-7, 7, -58, -54, -86, pz - 36, green);
-  box(-7, 7, -58, ny - 9, -86, -76, green);
-  box(nx - 11, nx + 11, ny - 9, ny + 9, -88, -74, green);                          // pinch ear (Ø11 collar)
-  vcyl(nx, ny, -97, -88, 5.5, luer);                                               // Luer hub
-  vcyl(nx, ny, TIP_Z, -97, 1.7, steel, 2.3);                                       // nozzle tip
-  // outlet: pump -> nozzle; inlet: bottle, straight down behind the slider, under the tray, up into the pump
-  tube([[12, -40, -34], [12, -40, -50], [6, -37, -68], [nx, ny, -84]], 2.5, brass);
-  tube([[0, 33, slider + 2], [0, 33, 0], [0, 31, -30], [-4, 18, -33], [-10, -15, -35], [-12, -36, -42], [-12, -40, -34]], 2.5, brass);
-  // E deck: plate, electronics box (front) with L lid, bottle seat (rear); the bottle (Ø60, 131 tall assumed)
-  const deck = slider + 4, boxTop = slider + 45;
-  box(-37.5, 37.5, -60, 66, slider, deck, gold);
-  box(-37.5, 37.5, -60, -1, deck, boxTop, gold);
-  box(-37.5, 37.5, -60, -1, boxTop, boxTop + 4, slate);
-  for (let i = 0; i < 6; i++) box(-22, 22, -48 + i * 7, -46 + i * 7, boxTop + 4, boxTop + 4.4, black);   // vents
-  const seat = new THREE.Mesh(new THREE.LatheGeometry([[30.6, 0], [33, 0], [33, 34], [30.6, 34], [30.6, 0]]
-    .map(([a, b]) => new THREE.Vector2(a, b)), 48), gold);
-  add(seat, 0, 33, deck);
-  const b0 = deck + 0.5, shoulder = b0 + 106;
-  vcyl(0, 33, b0, shoulder, 30, glass);
-  vcyl(0, 33, shoulder, shoulder + 10, 30, glass, 18);
-  vcyl(0, 33, shoulder + 10, b0 + 131, 18, glass);
-  const batter = add(new THREE.Mesh(new THREE.CylinderGeometry(28.5, 28.5, 1, 36), mat(0xd9c08c, {roughness: 0.7})), 0, 33, b0 + 2);
-  batter.userData = {r: 28.5, z0: b0 + 1.5, hMax: shoulder - b0 - 4};
-  g.userData = {rotor, batter};
+  g.userData = {rotor: null, batter: null};
+  carriageBuffer().then(buf => new Promise((res, rej) => new GLTFLoader().parse(buf, "", res, rej))).then(gltf => {
+    const m = gltf.scene; m.position.copy(L3(0, 0, ZB)); g.add(m);
+    g.userData = {rotor: m.getObjectByName("rotor"), batter: m.getObjectByName("batter")};
+    onReady?.();
+  }).catch(e => console.error(e));
   return g;
 }
 
@@ -410,9 +371,9 @@ class Combined {
     this.data = null; this.t = 0; this.playing = false; this.speed = 10; this.pending = false;
     this.seenId = undefined; this.playedId = null; this.req = 0; this.visible = false;
     this.planKey = null; this.uiAt = 0; this.stepKey = ""; this.flashAt = -1e9; this.state = null;
-    this.panFloor = PAN_FLOOR; this.standLabel = null; this.cum = null;
+    this.panFloor = PAN_FLOOR; this.standLabel = null; this.cum = null; this.planError = null;
     this.viewer = new Viewer(this.stage, []);           // no labels here (the Design page has them); throws without WebGL
-    this.viewer.frame = {y: -10, dist: 1450};           // also fit the bottle and the camera mast above the frame
+    this.viewer.frame = {y: -10, dist: 1450};           // also fit the camera mast above the frame
     this.viewer.setView("iso");
     this.viewer.onFrame = dt => this.onFrame(dt);
     bindToolbar(this.root, this.viewer);
@@ -421,7 +382,7 @@ class Combined {
     this.bindUI();
     this.viewer.load().then(() => {
       if (this.viewer.nodes.pan_reference) this.viewer.nodes.pan_reference.visible = false;   // the simulated pan replaces it
-      for (const k of OLD_XCAR) if (this.viewer.nodes[k]) this.viewer.nodes[k].visible = false;   // Rev G5 replaces them
+      for (const k of OLD_XCAR) if (this.viewer.nodes[k]) this.viewer.nodes[k].visible = false;   // the batter carriage replaces them
       this.applyGhost();
     }).catch(() => {});
   }
@@ -433,15 +394,14 @@ class Combined {
     this.panGroup = new THREE.Group(); this.camGroup = new THREE.Group(); this.pathGroup = new THREE.Group();
     this.extras.add(this.panGroup, this.camGroup, this.pathGroup);
     this.panLabel = new THREE.Vector3(); this.camPos = new THREE.Vector3();
-    this.car = buildRevG5();
-    this.rotor = this.car.userData.rotor; this.bottleBatter = this.car.userData.batter;
-    this.placeCarriage(0, 0, 0); this.setBottle(0);
+    this.car = buildCarriage(() => { this.setBottle(0); this.apply(); });
+    this.placeCarriage(0, 0, 0);
     this.stream = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 10), new THREE.MeshStandardMaterial({color: 0xf1dcae, roughness: 0.6}));
     this.stream.visible = false;
     this.extras.add(this.car, this.stream);
   }
   placeCarriage(dx, dy, lift) { this.car.position.copy(toThree([CARRIAGE[0] + dx, CARRIAGE[1] + dy, lift])); }
-  setBottle(usedMm3) { fillBottle(this.car, usedMm3); }   // batter level drops as the pump moves batter out
+  setBottle(usedMm3) { fillBottle(this.car, usedMm3, this.data?.cfg.capacity_mm3); }
   usedAt(t) {                                           // batter the pump has pushed since the start, mm^3
     const f = this.data?.frames; if (!f || !this.cum) return 0;
     const i = clamp(upper(f.t, t) - 1, 0, f.t.length - 1);
@@ -478,8 +438,8 @@ class Combined {
     g.position.copy(c); this.panGroup.add(g);
     this.panLabel.copy(c).add(new THREE.Vector3(0, h, Rr));             // front rim
     this.viewer.panTarget.copy(c);
-    // The nozzle can't go down to a pan on the table, so the pan sits on a stand (or burner) that
-    // brings its floor to the nozzle. Its height is an open item for the ME team.
+    // The pan sits on a hob that brings its floor z_draw_mm under the nozzle: ~37 mm tall at the CAD's leg
+    // height. Lower legs reach a pan on the table instead (rail tops ~270 mm above it).
     const standH = c.y - GROUND;
     this.standLabel = null;
     if (standH > 1) {
@@ -583,11 +543,12 @@ class Combined {
       if (req === this.req) await this.setData(d, req);
     } catch (e) {
       if (req !== this.req) return;
+      this.planError = e.message;                       // updateUI keeps it in the HUD over the previous design
       $("#c-hud").innerHTML = `<span class="bad">${PB.esc(e.message)}</span>`; this.hudHtml = null;
     }
   }
   async setData(d, req) {
-    this.data = d; this.t = 0; this.playing = false; this.pending = false; this.stepKey = "";
+    this.data = d; this.planError = null; this.t = 0; this.playing = false; this.pending = false; this.stepKey = "";
     const run = d.source !== "planned";
     this.panFloor = TIP_Z - d.cfg.z_draw_mm;           // the pan floor sits z_draw_mm under the fixed nozzle
     this.buildPan(d.pan);
@@ -647,11 +608,12 @@ class Combined {
     const cdx = clamp(dx, TRAVEL.x[0], TRAVEL.x[1]), cdy = clamp(dy, TRAVEL.y[0], TRAVEL.y[1]);
     const out = Math.abs(dx - cdx) > 0.5 || Math.abs(dy - cdy) > 0.5;
     this.viewer.setGantry(cdy, cdx);
-    const lift = z - d.cfg.z_draw_mm;                   // always 0 on Rev G5: the nozzle is fixed
+    const lift = z - d.cfg.z_draw_mm;                   // always 0 without a Z axis: the nozzle is fixed
     this.placeCarriage(cdx, cdy, lift);
     const tip = toThree([CARRIAGE[0] + cdx + NOZZLE_OFF[0], CARRIAGE[1] + cdy + NOZZLE_OFF[1], TIP_Z + lift]);
     const used = this.usedAt(t);
-    this.rotor.rotation.z = -2 * Math.PI * used / ROTOR_MM3_PER_TURN;   // turns back for the suck-back
+    const rotor = this.car.userData.rotor;              // counter-clockwise from the front pumps; back for the suck-back
+    if (rotor) rotor.rotation.z = 2 * Math.PI * used / d.cfg.mm3_per_unit;   // one turn per pump unit
     this.setBottle(used);
     // batter falling from the nozzle: the simulated outflow (it keeps coming briefly after the pump stops), or the command when planned
     const flow = q ?? (z <= d.cfg.z_draw_mm + 0.05 ? Math.max(qc, 0) : 0);
@@ -771,6 +733,7 @@ class Combined {
     $("#c-timeline").setAttribute("aria-valuetext", `${fmtTime(t)} of ${fmtTime(dur)}: ${w.text}`);
     // heads-up line over the 3D view
     const st = this.state, hud = [`<span>${PB.esc(w.text)}</span>`];
+    if (this.planError) hud.unshift(`<span class="bad">${PB.esc(this.planError)} · the view still shows the previous design</span>`);
     if (st?.out) hud.push(`<span class="bad">Past the frame's travel: ${PB.esc(this.travelText(st.dx, st.dy))}</span>`);
     if (this.busyNote) hud.push(`<span>Machine working on a new pancake…</span>`);
     if (this.pending) hud.push(`<span>A newer pancake is ready; it plays next</span>`);

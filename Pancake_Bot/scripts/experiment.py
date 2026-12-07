@@ -1,6 +1,6 @@
 """Learning experiment for the report: does the machine get better at each art
 class, and does it generalise to designs it never trained on? Runs on the
-simulated Rev G5 batter carriage (peristaltic pump on the carriage, nozzle fixed
+simulated batter carriage (peristaltic pump on the carriage, nozzle fixed
 ~60 mm above the pan; see sim/plant.py).
 
   python scripts/experiment.py            # ~5 min, writes results/
@@ -41,7 +41,7 @@ HELD_OUT = {
               DesignSpec(icons=[IconSpec(name="heart", position="border")], text_lines=["XO"])],
     "logo": None,   # filled in after sample logos exist (last 2 logos held out)
 }
-PLANTS = {"Rev G5 (pump on the carriage)": "rev_g5"}
+PLANTS = {"Batter carriage (pump on the carriage)": "rev_g5"}
 
 
 def run_many(runner, cfg, specs, mode):
@@ -108,7 +108,7 @@ def plot(results, n):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     fig, axes = plt.subplots(1, 4, figsize=(16, 3.8), sharey=True)
-    colors = {"Rev G5 (pump on the carriage)": "#4a6fa5"}
+    colors = {"Batter carriage (pump on the carriage)": "#4a6fa5"}
     for ax, cls in zip(axes, ("text", "shape", "logo", "repeat_logo")):
         for pname, res in results.items():
             ys = res[cls] if cls == "repeat_logo" else res[cls]["train_scores"]

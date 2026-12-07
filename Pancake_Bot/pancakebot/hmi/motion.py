@@ -4,7 +4,7 @@ Turns what the machine did for one pancake (or what it would do, for a design
 that hasn't run yet) into a compact timeline the browser replays on the CAD
 model of the gantry:
 
-  frames  nozzle x/y/z every 50 ms (z is fixed on Rev G5, which has no Z axis), plus
+  frames  nozzle x/y/z every 50 ms (z is fixed: the carriage has no Z axis), plus
           the commanded pump flow and the batter flow that actually left the nozzle
           (the simulated pump lags and pulses, and the batter takes a moment to fall:
           what the learning corrects)
@@ -137,7 +137,8 @@ def _common(cfg: MachineConfig, job, pan_center, camera_mm=None) -> dict:
         "cfg": {"pancake_center_mm": list(cfg.pancake_center_mm), "workspace_mm": list(cfg.workspace_mm),
                 "park_mm": list(cfg.park_mm), "z_enabled": cfg.z.enabled, "z_draw_mm": cfg.z.draw_mm,
                 "z_travel_mm": cfg.z.travel_mm, "z_clear_mm": cfg.z.clear_mm, "line_width_mm": cfg.line_width_mm,
-                "fill_width_mm": cfg.fill_width_mm},
+                "fill_width_mm": cfg.fill_width_mm, "mm3_per_unit": cfg.extruder.mm3_per_unit,
+                "capacity_mm3": cfg.extruder.capacity_mm3},
         "pan": {"center_mm": [round(float(v), 2) for v in pan_center],
                 "rim_diameter_mm": cfg.pan.rim_diameter_mm, "flat_diameter_mm": cfg.pan.flat_diameter_mm,
                 "wall_height_mm": cfg.pan.wall_height_mm},

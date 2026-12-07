@@ -33,7 +33,7 @@ means the LLM can only ask for things the machine can actually draw.
 |---|---|
 | Most want "add a logo or custom image" (**16/18**) | **Logo/image** is the first-priority art class: upload → trace outlines, centerlines for thin parts, and fills |
 | "Make letters or numbers" (8/18) | **Text** class with a single-stroke font designed for a 3.5 mm bead (auto-fit to pancake size) |
-| "Control pancake size" (8/18) | Size slider of 80–200 mm on every design. Pancake shape is selectable too (circle / heart / star / …) |
+| "Control pancake size" (8/18) | Size slider of 80–160 mm on every design. Pancake shape is selectable too (circle / heart / star / …) |
 | "Draw simple shapes" (7/18) | **Shapes** class: 17 presets + freehand drawing |
 | "Upload or create designs in an app" (**12/18**) vs. "tell the machine" (2/18) | The **web app is the primary interface**. The LLM is the "Describe it" box inside the app (and is required by the brief) |
 | Use: home (13), food truck (11), events (11) | Cheap hardware (webcam + Arduino), fast setup. A ~4-minute pancake is acceptable for an event queue |
@@ -48,21 +48,23 @@ learner; it only sees camera images.
 
 | Dispenser | Class | Held-out score before -> after | Line-width error before -> after | Shape F1 before -> after |
 |---|---|---|---|---|
-| Rev G5 (pump on the carriage) | text | 87.8 -> **88.7** | 23% -> 21% | 0.99 -> 0.99 |
-| Rev G5 (pump on the carriage) | shape | 89.5 -> **90.2** | 20% -> 19% | 1.00 -> 1.00 |
-| Rev G5 (pump on the carriage) | logo | 87.6 -> **92.1** | 24% -> 15% | 0.99 -> 1.00 |
-| Rev G5 (pump on the carriage) | repeat logo | 89.6 -> **93.1** (same design 8x) | | |
+| Batter carriage (pump on the carriage) | text | 87.9 -> **87.9** | 23% -> 23% | 0.99 -> 0.99 |
+| Batter carriage (pump on the carriage) | shape | 89.1 -> **90.3** | 21% -> 19% | 0.99 -> 1.00 |
+| Batter carriage (pump on the carriage) | logo | 90.2 -> **86.1** | 19% -> 26% | 0.99 -> 0.99 |
+| Batter carriage (pump on the carriage) | repeat logo | 87.1 -> **93.1** (same design 8x) | | |
 
-*Setup (re-run 1 Dec on the CAD prototype's geometry with the Rev G5 dispenser): 10" pan, 225 × 290 mm travel, nozzle fixed 60 mm above the pan floor, camera calibrated with batter dots, pump suck-back on. Logos gain the most (87.6 → 92.1), and repeating one logo reaches 93.1. Text and shapes start near 88–90 and gain about 1 point: line-width error stays near 20%, partly because the roller pulses follow the pump, not the drawing, so the class model can't learn them away. The pump's numbers are estimates (see below), so re-run `scripts/experiment.py` once they are measured. For a report figure that shows learning on its own, run it with `extruder.pressure_relief = false`.*
+*Setup (re-run 6 Dec on the CAD prototype with the batter carriage): 10" pan, 175 × 290 mm travel, nozzle fixed 60 mm above the pan floor, camera calibrated with batter dots, pump suck-back on. Repeating one logo still climbs from 87 to 93. Class learning now gains little, and logos get worse (90.2 → 86.1), because the carriage's pump makes slow pulses: ~2.5 mL per roller pass, about one pulse every 24 s of line drawing, and the class model learns their timing from the training designs, which doesn't carry over. With the old 0.5 mL pulses on the same geometry logos improve (88.2 → 91.4), and with no pulses 90.8 → 95.0. The pulse size comes from the tube's size (an estimate), so measure mL per turn and re-run `scripts/experiment.py`. If the pulses are real, more rollers, a smaller bore or a dampener after the pump will help more than software. For a report figure that shows learning on its own, run it with `extruder.pressure_relief = false`.*
 
 ![learning curves](../results/learning_curves.png)
 
-**Dispenser: the Rev G5 X carriage (30 Nov; [`X_carriage_RevG5_review.pdf`](../../X_carriage_RevG5_review.pdf)).**
-It replaces the earlier pump + hose and syringe concepts. A peristaltic pump (Rev J) is bolted to its motor in the
-cradle under the X beam. A Ø60 mm bottle on the carriage's deck feeds it by gravity through a ~225 mm inlet, and a
-short outlet goes to a Luer nozzle clamped in the nozzle holder. There is **no Z axis and no valve**. The tip is fixed
-139 mm under the beam, and the customer sets the robot's height by hand so it hovers about 5–7 cm above the pan
-(ME team, 1 Dec). Software uses 60 mm.
+**Dispenser: the batter carriage (ME team's assembly, 3 Dec; [`x_carriage/README.md`](x_carriage/README.md)).**
+It replaces the Rev G5 review design ([`X_carriage_RevG5_review.pdf`](../X_carriage_RevG5_review.pdf), 30 Nov) and the earlier
+pump + hose and syringe concepts. The carriage rides the X beam on four Ø24 V-wheels. A hanger under it carries a
+peristaltic pump on its NEMA 17 (GT2 rotor, two 608 rollers, Ø9.5 tube) and, behind the beam, a 60 × 50 × 125 mm
+bottle (≤ 145 mL) that feeds it by gravity. The pump pushes batter straight down into a Ø6.35 steel-tube nozzle,
+7 mm left of and 36.3 mm in front of the carriage centre. There is **no Z axis and no valve**. The tip is fixed 247 mm
+under the beam's centre (207 mm under the rail tops), and the customer sets the robot's height by hand so it hovers
+about 5–7 cm above the pan (ME team, 1 Dec). Software uses 60 mm. Moving mass ~1.0–1.2 kg with a full bottle.
 
 What the simulator assumes until the pump is measured:
 
@@ -71,7 +73,7 @@ What the simulator assumes until the pump is measured:
 | Lag (compliance) | 0.3 s | short outlet; only the pump tubing stretches |
 | Dead time | 0.13 s | 0.11 s for batter to fall 60 mm, plus the pump |
 | Slip | 10% | peristaltic pump with thick batter |
-| Roller pulses | ±20% of flow, one per roller pass (~0.5 mL) | two rollers on sheet 1, assuming ~1 mL per turn |
+| Roller pulses | ±20% of flow, one per roller pass (~2.5 mL) | two rollers, ~5 mL per turn: Ø9.5 tube on a 26.4 mm radius, ~6.35 mm bore assumed |
 
 What it means for software:
 * No Z moves. At 60 mm the nozzle passes 20 mm over the 40 mm pan wall, so homing and parking outside the pan still
@@ -80,14 +82,15 @@ What it means for software:
 * The roller pulses follow the rotor, not the drawing, so the learning can't remove them. If real line width wobbles,
   more rollers or a small dampener after the pump will help more than software.
 
-Open items for the ME team: how high the pan sits (with the CAD's legs the tip is 193 mm above the table and 133 mm at
-the lowest setting, so the pan needs ~130 mm, or ~70 mm, under it, or shorter posts), mL per pump turn, roller count,
-tubing and nozzle sizes, and whether the cradle shortens the X travel (sheet 3).
+Pan height is no longer open: with the CAD's legs (rail tops 244–364 mm) the tip is 37–157 mm above the table, so a pan
+on the table needs the rail tops at ~270 mm, and a hob up to ~95 mm tall also fits. Open items for the ME team: mL per
+pump turn and the tube's bore; the bottle's capacity (the README says ≤ 145 mL, its outside is ~315 cm³); and the X belt,
+which the carriage clamps 16 mm above the beam's top, ~9 mm under where the CAD's X pulleys run it.
 
 ## 4. Interface contract (CAD prototype of 30 Nov: Cartesian gantry with a Y motor on each side, telescoping legs, 10" pan; Arduino + laptop + webcam since 3 Dec)
 
 Travel, park, pan and frame values come from the CAD prototype (the app's *Design* page).
-The dispenser is the Rev G5 X carriage (from its review sheets; not in the CAD file yet). The camera mast, limit switches and electronics aren't in the CAD yet.
+The dispenser is the batter carriage (its own model, `x_carriage.glb`, from the ME team's assembly). The camera mast, limit switches and electronics aren't in the CAD yet.
 Electronics (3 Dec): a laptop runs the app and drives an Arduino Uno over USB; a USB webcam on the laptop watches the pan. No Raspberry Pi, ESP32 or Wi-Fi.
 
 Software adapts to whatever is built. These values go in `config/machine.json`.
@@ -95,17 +98,17 @@ Software adapts to whatever is built. These values go in `config/machine.json`.
 | Item | What software needs | Default in config |
 |---|---|---|
 | Controller | **Arduino Uno + CNC Shield V3 running GRBL 1.1h**, on a USB cable to the laptop. Flash GRBL once with two `config.h` edits (X/Y-only homing, origin at the switches; `firmware/grbl/README.md`). Its settings, `firmware/grbl/settings.txt`, are generated from `machine.json` and written over USB by `scripts/grbl_settings.py --apply`. GRBL owns homing, soft limits and the Stop / Start / E-stop buttons (wiring: TODO in `firmware/grbl/README.md`) | `gcode.dialect = grbl`, `gcode.port` |
-| Axes | X (motor on the left Y carriage), Y (one motor per side; how they are driven and how many Y switches: wiring TODO), **Z = batter pump**. **No nozzle lift**: Rev G5 fixes the nozzle to the X carriage, so the pump takes Z (GRBL on the Uno has only X, Y, Z). Homing: X and Y to the **front-left** stops. **Never the pump** | `gcode.extruder_axis = Z`, `z.enabled = false` |
-| Pump volume | Run the pump axis (Z) N units into a measuring cup: mm³ per unit. Motor steps per unit go to GRBL (`$102`) | `extruder.mm3_per_unit`, `gcode.pump_steps_per_unit` |
-| Pump direction | Must reverse (suck-back): Rev G5 has no nozzle valve | `extruder.pressure_relief` |
-| Nozzle height | Fixed: the tip is 139 mm under the X beam. The customer sets the robot's height so it hovers ~60 mm (5–7 cm) above the pan floor, which clears the 40 mm pan wall for homing and park. With the CAD's frame the tip is 193 mm above the table (133 mm at the lowest legs), so the pan must sit ~130 mm (~70 mm) higher, or the posts get shorter: **open** | `z.enabled = false`, `z.draw_mm = 60` |
-| Workspace | The prototype's clear travel, **225 × 290 mm** (X −105…+120, Y −145…+145 mm from the frame middle), counted from the front-left stops. Pan centre (105, 145) = frame middle, where the CAD's pan sits | `workspace_mm`, `pancake_center_mm` |
-| Pan | The CAD's 10" pan: rim 254 mm, wall 40 mm, floor Ø248 mm (the CAD pan has straight walls; **measure the flat floor** of the real pan). Pancakes are limited to floor − 2 × 10 mm and to 200 mm, because there are only 105 mm of X travel left of the pan centre | `pan.*`, `max_diameter_mm` |
+| Axes | X (motor on the left Y carriage), Y (one motor per side; how they are driven and how many Y switches: wiring TODO), **Z = batter pump**. **No nozzle lift**: the batter carriage's nozzle is fixed, so the pump takes Z (GRBL on the Uno has only X, Y, Z). Homing: X and Y to the **front-left** stops. **Never the pump** | `gcode.extruder_axis = Z`, `z.enabled = false` |
+| Pump volume | Run the pump axis (Z) N units into a measuring cup: mm³ per unit (default 5000: one rotor turn, ~5 mL, estimated from the CAD). Motor steps per unit go to GRBL (`$102`) | `extruder.mm3_per_unit`, `gcode.pump_steps_per_unit` |
+| Pump direction | Must reverse (suck-back): the carriage has no nozzle valve | `extruder.pressure_relief` |
+| Nozzle height | Fixed: the tip is 207 mm under the rail tops. The customer sets the robot's height so it hovers ~60 mm (5–7 cm) above the pan floor, which clears the 40 mm pan wall for homing and park: rail tops ~270 mm above a pan on the table, within the legs' 244–364 mm | `z.enabled = false`, `z.draw_mm = 60` |
+| Workspace | The clear travel, **175 × 290 mm** (X −85…+90, Y −145…+145 mm from the middle), counted from the front-left stops. X ends where the carriage's V-wheels reach the Y carriages (`scripts/carriage_model.py --travel`). Pan centre (85, 145) = the nozzle with both axes in the middle | `workspace_mm`, `pancake_center_mm` |
+| Pan | The CAD's 10" pan: rim 254 mm, wall 40 mm, floor Ø248 mm (the CAD pan has straight walls; **measure the flat floor** of the real pan). Pancakes are limited to floor − 2 × 10 mm and to 160 mm, because there are only 85 mm of X travel left of the pan centre | `pan.*`, `max_diameter_mm` |
 | Park position | The rear-left stops (0, 290), so the X beam and carriage are out of the camera's view of the pan | `park_mm` |
-| Camera | **USB webcam** (720p or better) plugged into the laptop, on a mast at the rear rail, with an arm reaching over the pan, ~470 mm above the pan floor (~300 mm above the rail tops with Rev G5 at 60 mm, ~90 mm over its bottle, which passes under it), seeing the whole pan at **≥2 px/mm**. Its cable must reach the laptop (a USB extension is fine). The laptop's own camera is usually index 0, so the webcam is often 1: `scripts/camera_check.py --list`. **No markers needed** | `camera.index`, `camera.calibration = dots` |
+| Camera | **USB webcam** (720p or better) plugged into the laptop, on a mast at the rear rail, with an arm reaching over the pan, ~470 mm above the pan floor (~200 mm above the rail tops with the nozzle at 60 mm, ~130 mm over the carriage, which passes under it), seeing the whole pan at **≥2 px/mm**. Its cable must reach the laptop (a USB extension is fine). The laptop's own camera is usually index 0, so the webcam is often 1: `scripts/camera_check.py --list`. **No markers needed** | `camera.index`, `camera.calibration = dots` |
 | Camera calibration | Once after mounting the camera or changing the leg height: **Calibrate camera** in the app. The machine pipes 9 batter dots; wipe them off | n/a |
 | Pan position | Detected by the camera before every pancake. The design is re-centred in the pan, and the app warns if the pancake won't fit | `pan.detect` |
-| Valve (optional) | Rev G5 has none. A pinch valve on GRBL's coolant output (`M8` / `M9`; pin TODO) would stop drips without the suck-back | `gcode.valve_open/close` |
+| Valve (optional) | The carriage has none. A pinch valve on GRBL's coolant output (`M8` / `M9`; pin TODO) would stop drips without the suck-back | `gcode.valve_open/close` |
 | Speeds | 20 mm/s drawing, 30 mm/s fills, 100 mm/s travel, 800 mm/s² accel | `*_speed_mm_s`, `accel_mm_s2` |
 
 **Bring-up order (no batter until step 4):**
@@ -128,7 +131,7 @@ Software adapts to whatever is built. These values go in `config/machine.json`.
 | Risk | Mitigation already in software |
 |---|---|
 | Batter changes batch to batch (viscosity → width) | The flow bias re-learns within 1–2 pancakes. Rerun `sysid.py` for a new recipe |
-| Drips / stringing at stroke ends | Pump suck-back of the stored volume (default) + learned end-of-stroke flow. Rev G5 has no valve, so the pump must reverse |
+| Drips / stringing at stroke ends | Pump suck-back of the stored volume (default) + learned end-of-stroke flow. The carriage has no valve, so the pump must reverse |
 | Roller pulses make the line wobble | Not learnable (they follow the pump, not the art). Hardware: more rollers or a small dampener after the pump |
 | Glare / steam fools the camera | Background subtraction against the empty hot griddle each pancake. Diffuse lighting. Camera off the steam axis |
 | Camera gets bumped / legs re-set to another height | Press *Calibrate camera* (9 dots, ~1 min). Small drift is absorbed by the learned registration offset |
@@ -141,6 +144,6 @@ Software adapts to whatever is built. These values go in `config/machine.json`.
 ## 7. Decisions needed
 
 1. **Professor:** approve "decorate = batter pancake art, with the shape of the pancake as part of it".
-2. **Nozzle team:** confirm the Rev J pump can reverse (Rev G5 has no valve), measure mL per turn, and decide how high the pan sits under the fixed nozzle (Section 3). Flash **GRBL 1.1h** with the two `config.h` edits on the Arduino (`firmware/grbl/README.md`).
+2. **Nozzle team:** confirm the pump can reverse (the carriage has no valve), measure mL per turn and the bottle's capacity, and line up the X belt with the carriage's clamp (Section 3). Flash **GRBL 1.1h** with the two `config.h` edits on the Arduino (`firmware/grbl/README.md`).
 3. **Team:** which USB webcam (720p or better, on the mast with a cable long enough to reach the laptop), and one Y switch (gantry squared by hand) or two (GRBL squares it on every homing).
 4. **Team:** an Anthropic API key for the Claude intent feature in the demo (otherwise the offline parser is used).

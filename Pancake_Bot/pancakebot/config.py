@@ -9,11 +9,11 @@ the HMI's Mechanical motion tab): a 378.8 x 430.8 mm aluminium-rail frame on
 four posts with telescoping legs (no base; rail tops 244-364 mm above the table),
 a Cartesian gantry with one Y motor on each side and the X motor riding on the
 left Y carriage, and a 10" pan centred under the frame. The X carriage is the
-Rev G5 batter carriage (X_carriage_RevG5_review.pdf, 30 Nov 2026): a peristaltic
-pump fed from a bottle on the deck, and a nozzle fixed 139 mm under the beam.
-There is no Z axis: the customer sets the robot's height by hand so the nozzle
-hovers ~5-7 cm above the pan (ME team, 1 Dec 2026). Still assumed: the pump's
-numbers (lag, mL per turn) and the camera mast.
+batter carriage (ME team's assembly, 3 Dec 2026: docs/x_carriage/README.md): a
+peristaltic pump and a bottle hang under the beam, and a nozzle is fixed 207 mm
+under the rail tops. There is no Z axis: the customer sets the robot's height by
+hand so the nozzle hovers ~5-7 cm above the pan (ME team, 1 Dec 2026). Still
+assumed: the pump's numbers (lag, mL per turn) and the camera mast.
 
 Electronics (3 Dec 2026): a laptop runs this app and talks over a USB cable to an
 Arduino Uno with a CNC Shield V3 running GRBL 1.1 (X, Y, and the pump on Z), and a
@@ -35,15 +35,16 @@ CONFIG_PATH = ROOT / "config" / "machine.json"
 
 @dataclass
 class ExtruderConfig:
-    # "pump" = Rev G5: peristaltic pump on the X carriage, gravity-fed from the bottle on the deck,
-    # short outlet to a Luer nozzle. No shut-off valve: the pump reverses to stop drips.
+    # "pump" = the batter carriage: peristaltic pump on the X carriage, gravity-fed from the bottle hanging
+    # behind the beam, straight down into a steel-tube nozzle. No shut-off valve: the pump reverses to stop drips.
     kind: str = "pump"
     # Batter volume moved per 1.0 unit of the dispenser axis in G-code.
     # Measure it: run the pump N units of its axis (gcode.extruder_axis) into a measuring cup and divide.
-    # 1000 mm^3 = 1 mL per unit is a placeholder (about one rotor turn, if the pump moves ~1 mL/rev).
-    # Change it together with gcode.pump_steps_per_unit, which sets how far the motor turns per unit.
-    mm3_per_unit: float = 1000.0
-    capacity_mm3: float = 350000.0  # bottle: Rev G5 seats a 60 mm bottle, 131 mm tall (assumed) -> < 370 mL
+    # 5000 mm^3 per unit = one rotor turn is an estimate from the CAD: 2 rollers on a Ø9.5 tube bent around a
+    # 26.4 mm radius, ~6.35 mm bore (it fits over the steel nozzle). Change it together with
+    # gcode.pump_steps_per_unit, which sets how far the motor turns per unit.
+    mm3_per_unit: float = 5000.0
+    capacity_mm3: float = 145000.0  # bottle: 60 x 50 x 125 mm, <= 145 mL (assembly README)
     prime_mm3: float = 6.0          # pushed before each stroke (fills the nozzle)
     retract_mm3: float = 25.0       # pulled back after each stroke (pump reverses) - stops drips
     retract_speed_mm3_s: float = 300.0
@@ -58,7 +59,7 @@ class ExtruderConfig:
 
 @dataclass
 class ZConfig:
-    # Rev G5 has no Z axis: the nozzle is fixed to the X carriage and the customer sets the
+    # No Z axis: the nozzle is fixed to the X carriage and the customer sets the
     # robot's height by hand. Its tip then stays `draw_mm` above the pan floor for every move,
     # which must clear the pan wall, because homing and park are outside the pan.
     enabled: bool = False           # True: a Z unit lifts the nozzle between strokes (G-code Z moves)
@@ -73,7 +74,7 @@ class GcodeConfig:
     # "grbl" = GRBL 1.1 on the robot's Arduino Uno (firmware/grbl/README.md)
     # "marlin" = Marlin (E axis), for trying the software on a 3D-printer board
     dialect: str = "grbl"
-    # Pump motor axis (Marlin always uses E). Z: Rev G5 has no nozzle lift, and GRBL on the Uno has
+    # Pump motor axis (Marlin always uses E). Z: the carriage has no nozzle lift, and GRBL on the Uno has
     # only X, Y and Z. A nozzle lift would need a 4-axis controller, with the pump on A.
     extruder_axis: str = "Z"
     # The Arduino's USB port: /dev/cu.usbmodem1101 (Mac), /dev/ttyACM0 (Linux), COM3 (Windows).
@@ -88,7 +89,7 @@ class GcodeConfig:
     # Measured on the robot. scripts/grbl_settings.py --apply writes these into the Arduino's GRBL
     # settings ($100-$102, $3, $5) together with the travel, speeds and homing above.
     xy_steps_per_mm: float = 80.0       # 200 steps x 16 microsteps / 40 mm per turn (GT2 belt, 20 teeth)
-    pump_steps_per_unit: float = 3200.0  # MEASURE: 200 x 16 steps per turn, if 1 unit (1 mL) is one turn
+    pump_steps_per_unit: float = 3200.0  # 200 x 16 steps = one turn per unit (the rotor is on the motor shaft)
     dir_invert_mask: int = 0            # flip an axis that runs backwards: 1 = X, 2 = Y, 4 = pump
     limit_pins_invert: bool = False     # False: normally-open switches to GND; True: normally-closed
 
@@ -118,22 +119,23 @@ class CameraConfig:
     calibration: str = "dots"
     aruco_dict: str = "DICT_4X4_50"
     marker_size_mm: float = 30.0
-    marker_centers_mm: dict = field(default_factory=lambda: {      # corners of the travel, outside the pan
-        "0": [5.0, 5.0], "1": [220.0, 5.0],
-        "2": [220.0, 285.0], "3": [5.0, 285.0]})
+    # around the pan, far enough from its rim that its wall doesn't hide them from the camera behind it
+    marker_centers_mm: dict = field(default_factory=lambda: {
+        "0": [-30.0, -15.0], "1": [200.0, -15.0],
+        "2": [200.0, 285.0], "3": [-30.0, 285.0]})
 
 
 @dataclass
 class MachineConfig:
-    # X, Y nozzle travel: the prototype's clear travel, X -105..+120 and Y -145..+145 mm from the
-    # frame middle (from its collision check in 5 mm steps), counted from the front-left stops
-    workspace_mm: tuple = (225.0, 290.0)
-    pancake_center_mm: tuple = (105.0, 145.0)     # frame middle, where the CAD pan sits; the camera refines it
+    # X, Y nozzle travel: the clear travel, X -85..+90 and Y -145..+145 mm from the middle (collision checks in
+    # 5 mm steps; X: scripts/carriage_model.py --travel), counted from the front-left stops
+    workspace_mm: tuple = (175.0, 290.0)
+    pancake_center_mm: tuple = (85.0, 145.0)      # the nozzle with both axes in the middle; the camera refines it
     default_diameter_mm: float = 150.0
     min_diameter_mm: float = 80.0
-    # Must fit the pan floor and the X travel: only 105 mm of travel left of the pan centre,
-    # so a 200 mm pancake (+ half a bead) leaves ~2 mm for a pan placed off-centre to the left.
-    max_diameter_mm: float = 200.0
+    # Must fit the pan floor and the X travel: only 85 mm of travel left of the pan centre,
+    # so a 160 mm pancake (+ half a bead) leaves ~2 mm for a pan placed off-centre to the left.
+    max_diameter_mm: float = 160.0
     line_width_mm: float = 3.5                    # target bead width for detail lines/text
     fill_width_mm: float = 6.0                    # target bead width for fills / pancake base
     bead_height_mm: float = 1.5                   # nominal bead height (flow model)

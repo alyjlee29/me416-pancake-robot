@@ -3,7 +3,7 @@
 The robot's motion controller is an **Arduino Uno with a CNC Shield V3**, running **GRBL 1.1h**. The laptop
 runs the app and sends G-code to it over the USB cable. A USB webcam on the laptop watches the pan.
 
-GRBL on the Uno has three axes: **X**, **Y** and **Z**. Rev G5 has no nozzle lift, so the batter pump runs on Z.
+GRBL on the Uno has three axes: **X**, **Y** and **Z**. The batter carriage has no nozzle lift, so the batter pump runs on Z.
 How the motors, switches and buttons are wired is still **TODO** (section 2).
 
 ## 1. Flash GRBL with two edits (once)
@@ -22,7 +22,7 @@ The app checks the build when it connects and won't home a stock GRBL. It can on
    #define HOMING_CYCLE_0 ((1<<X_AXIS)|(1<<Y_AXIS))   // was (1<<Z_AXIS)
    // #define HOMING_CYCLE_1 ((1<<X_AXIS)|(1<<Y_AXIS))  // comment this line out
 
-   // Edit 2. The home switches are the origin, so the travel is 0..225 x 0..290 mm like the app's G-code.
+   // Edit 2. The home switches are the origin, so the travel is 0..175 x 0..290 mm like the app's G-code.
    #define HOMING_FORCE_SET_ORIGIN                     // remove the // in front of it
    ```
 
@@ -108,5 +108,5 @@ so it still works if the laptop crashes, the cable comes out or a bad line is se
   it homes again.
 * **Buttons** (if they are wired to the Arduino; TODO, section 2): *Stop* pauses and *Start* resumes; the app waits for as long as it is paused. *E-stop* resets
   GRBL. If that happens mid-move, the app ends the job with a message and homes again next time.
-* **No valve** on Rev G5, so the pump reverses to stop drips. A pinch valve could go on GRBL's coolant output
+* **No valve** on the batter carriage, so the pump reverses to stop drips. A pinch valve could go on GRBL's coolant output
   (pin TODO, section 2): set `gcode.valve_open` to `M8` and `gcode.valve_close` to `M9`.

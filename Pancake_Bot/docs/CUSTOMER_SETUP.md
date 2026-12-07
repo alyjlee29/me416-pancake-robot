@@ -106,5 +106,5 @@ pancake 3 of this kind, improving").
 * **Laptop sleep.** A laptop that goes to sleep mid-pancake stops the robot. The app should keep the laptop
   awake while a job runs.
 * **Batter, height and pan steps** (filling the bottle, priming the pump, setting the robot's height so the nozzle
-  hovers ~6 cm above the pan, heating) are still to be written for the Rev G5 carriage.
+  hovers ~6 cm above the pan, heating) are still to be written for the batter carriage.
 * **Updates.** How new software reaches customers' laptops.

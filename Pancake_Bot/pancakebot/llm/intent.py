@@ -14,10 +14,12 @@ import logging
 import os
 import re
 
+from ..config import MachineConfig
 from ..design import shapes
 from ..design.spec import DesignSpec, IconSpec
 
 log = logging.getLogger(__name__)
+D_RANGE = (MachineConfig.min_diameter_mm, MachineConfig.max_diameter_mm)   # pancake sizes, mm (config defaults)
 
 MODEL = "claude-opus-5-5"
 POSITIONS = ["center", "top", "bottom", "left", "right", "border"]
@@ -63,7 +65,7 @@ Turn the customer's request into a design for the robot:
   If nothing in the list fits, use text only rather than a poor substitute.
 - pancake_shape is the outline of the pancake itself: "circle" (default), a shape from the list (e.g. a
   heart-shaped pancake), or "none" (draw only the decoration).
-- diameter_mm: 150 unless the customer asks for a size; allowed range 80-200.
+- diameter_mm: 150 unless the customer asks for a size, within the allowed range given with the request.
 - use_uploaded_image: true only if the customer refers to their logo/photo/uploaded image.
 - category: "text", "shape", "logo" (uploaded image) or "mixed" (more than one of these).
 - explanation: one short friendly sentence telling the customer what will be drawn. Mention any
@@ -76,8 +78,9 @@ def _client():
     return anthropic.Anthropic()
 
 
-def interpret_with_claude(prompt: str, has_image: bool = False, diameter_mm: float | None = None) -> DesignSpec:
-    ctx = []
+def interpret_with_claude(prompt: str, has_image: bool = False, diameter_mm: float | None = None,
+                         d_range: tuple[float, float] = D_RANGE) -> DesignSpec:
+    ctx = [f"Allowed pancake sizes: {d_range[0]:.0f}-{d_range[1]:.0f} mm."]
     if has_image:
         ctx.append("The customer has uploaded an image in the app.")
     if diameter_mm:
@@ -134,7 +137,8 @@ def _name(prompt: str) -> str | None:
     return None
 
 
-def interpret_offline(prompt: str, has_image: bool = False, diameter_mm: float | None = None) -> DesignSpec:
+def interpret_offline(prompt: str, has_image: bool = False, diameter_mm: float | None = None,
+                      d_range: tuple[float, float] = D_RANGE) -> DesignSpec:
     p = prompt.strip()
     low = p.lower()
     text, icons = [], []
@@ -170,7 +174,7 @@ def interpret_offline(prompt: str, has_image: bool = False, diameter_mm: float |
     elif re.search(r"\bsmall\b", low):
         D = 110.0
     elif re.search(r"\b(large|big|huge)\b", low):
-        D = 190.0
+        D = d_range[1]
     m = re.search(r"(\d+(?:\.\d+)?)\s*(cm|mm|in|inch)", low)
     if m:
         v = float(m.group(1))
@@ -203,11 +207,11 @@ def llm_configured() -> bool:
 
 
 def interpret(prompt: str, has_image: bool = False, diameter_mm: float | None = None,
-              allow_llm: bool = True) -> tuple[DesignSpec, str]:
+              allow_llm: bool = True, d_range: tuple[float, float] = D_RANGE) -> tuple[DesignSpec, str]:
     """Returns (spec, source) where source is 'claude' or 'offline'."""
     if allow_llm and llm_configured():
         try:
-            return interpret_with_claude(prompt, has_image, diameter_mm), "claude"
+            return interpret_with_claude(prompt, has_image, diameter_mm, d_range), "claude"
         except Exception as e:                       # no key, no network, refusal, bad output...
             log.warning("LLM unavailable (%s: %s); using offline parser", type(e).__name__, e)
-    return interpret_offline(prompt, has_image, diameter_mm), "offline"
+    return interpret_offline(prompt, has_image, diameter_mm, d_range), "offline"
