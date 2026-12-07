@@ -241,7 +241,7 @@ $("#connect").onclick = async () => {
     const m = await api("/api/machine", {kind: $("#mkind").value, address: $("#port").value});
     if (m.port) $("#port").value = m.port;
     refreshLearning();
-    if (m.warning) alert(m.warning);          // e.g. the Arduino's GRBL settings differ from machine.json
+    if (m.warning) alert(m.warning);          // e.g. the MKS board's GRBL settings differ from machine.json
   } catch (e) { alert(e.message); }
   b.disabled = false; b.textContent = "Connect";
 };
@@ -265,13 +265,13 @@ $("#clearGriddle").onclick = async () => {
     imgTab = "live"; refreshImage();
   } catch (e) { alert(e.message); }
 };
-// Serial ports on this laptop for the port box; the Arduino (by its USB id) comes first.
+// Serial ports on this laptop for the port box; the MKS board (by its USB id) comes first.
 async function listPorts() {
   try {
     const {ports} = await api("/api/ports");
     $("#portList").replaceChildren(...ports.map(p => {
       const o = document.createElement("option"); o.value = p.device;
-      o.label = p.arduino ? `${p.description || "Arduino"} (Arduino)` : p.description; return o;
+      o.label = p.arduino ? `${p.description || "USB serial"} (MKS board?)` : p.description; return o;
     }));
     return ports;
   } catch { return []; }
@@ -318,7 +318,7 @@ async function poll() {
       shownKind = kind; $("#mkind").value = kind; if (m.port) $("#port").value = m.port;
       $("#port").hidden = kind === "sim";
     }
-    $("#machinePill").textContent = `${{sim: "simulation", hil: "HIL", hardware: "robot (Arduino)"}[m.kind] || m.kind}${m.plant ? " · " + (PLANT_NAMES[m.plant] || m.plant.replace(/_/g, " ")) : ""}${m.state ? " · " + m.state : ""}${s.busy ? " · working" : ""}${m.paused ? " · paused at the robot: press Start on it to continue" : ""}${m.warning ? " · GRBL settings differ from machine.json" : ""}`;
+    $("#machinePill").textContent = `${{sim: "simulation", hil: "HIL", hardware: "robot (MKS board)"}[m.kind] || m.kind}${m.plant ? " · " + (PLANT_NAMES[m.plant] || m.plant.replace(/_/g, " ")) : ""}${m.state ? " · " + m.state : ""}${s.busy ? " · working" : ""}${m.paused ? " · paused at the robot: press Start on it to continue" : ""}${m.warning ? " · GRBL settings differ from machine.json" : ""}`;
     $("#machinePill").parentElement.classList.toggle("busy", s.busy);
     $("#make").disabled = $("#train").disabled = $("#clearGriddle").disabled = $("#connect").disabled = s.busy;
     $("#staleBanner").classList.toggle("hidden", !s.server_stale);

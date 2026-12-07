@@ -1,4 +1,4 @@
-"""Hardware-in-the-loop: the REAL motion controller (the Arduino Uno + GRBL, stepper
+"""Hardware-in-the-loop: the REAL motion controller (the MKS Gen L + grbl-Mega-5X, stepper
 drivers, steppers - or FakeGrbl for desk testing) executes the G-code; we
 sample its reported position at ~20 Hz and feed that measured trajectory into
 the simulated extruder/batter/camera.

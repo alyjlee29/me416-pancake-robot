@@ -96,7 +96,7 @@
     <section class="card">
       <h2 class="sec">Want to see the hardware?</h2>
       <p>The <a href="#design" data-go="design">Design</a> tab has the full robot in 3D, with every part labelled and both axes you can slide.</p>
-      <div class="specs"><span>Arduino Uno + CNC Shield</span><span>GRBL 1.1</span><span>USB webcam</span><span>Peristaltic pump</span><span>≈ 290 × 175 mm travel</span><span>80–160 mm pancakes</span></div>
+      <div class="specs"><span>MKS Gen L board</span><span>grbl-Mega-5X</span><span>USB webcam</span><span>Peristaltic pump</span><span>≈ 290 × 175 mm travel</span><span>80–160 mm pancakes</span></div>
     </section>
   </div>
 </section>
@@ -106,8 +106,8 @@
     <div><h1>Simulation</h1><p>Design a pancake, watch the robot pour it, then let it learn from the camera.</p></div>
     <div class="mbar" id="machineBar">
       <select id="mkind" aria-label="Machine" title="Simulation uses the batter carriage: a pump on the carriage pushes batter from its bottle to a nozzle fixed above the pan.">
-        <option value="sim">Simulation</option><option value="usb">Robot (Arduino over USB, webcam)</option><option value="hil">Hardware-in-the-loop</option></select>
-      <input id="port" list="portList" aria-label="Arduino port" placeholder="Arduino port: /dev/cu.usbmodem1101 or COM3" hidden><datalist id="portList"></datalist>
+        <option value="sim">Simulation</option><option value="usb">Robot (MKS board over USB, webcam)</option><option value="hil">Hardware-in-the-loop</option></select>
+      <input id="port" list="portList" aria-label="MKS board port" placeholder="MKS board port: /dev/cu.usbserial-110 or COM3" hidden><datalist id="portList"></datalist>
       <button id="connect" class="sm">Connect</button>
       <div class="menu">
         <button id="moreBtn" class="sm" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu" title="More">⋯</button>

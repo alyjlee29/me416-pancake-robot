@@ -125,8 +125,8 @@ class State:
         self.set_machine("sim")
 
     def set_machine(self, kind: str, address: str = "", plant: str = "rev_g5"):
-        """kind: sim | usb (the robot: Arduino over USB + webcam; "hardware" is the same) |
-        hil (the real Arduino moves, batter and camera simulated)."""
+        """kind: sim | usb (the robot: MKS board over USB + webcam; "hardware" is the same) |
+        hil (the real MKS board moves, batter and camera simulated)."""
         cfg = self.cfg
         if kind not in ("sim", "usb", "hardware", "hil"):
             raise ValueError(f"unknown machine '{kind}'")
@@ -137,7 +137,7 @@ class State:
             from ..machine.serial_machine import SerialMachine, find_arduino
             address = (address or cfg.gcode.port or find_arduino()).strip()
             if not address:
-                raise ValueError("pick the Arduino's USB port (e.g. /dev/cu.usbmodem1101 on a Mac, COM3 on Windows)")
+                raise ValueError("pick the MKS board's USB port (e.g. /dev/cu.usbserial-110 on a Mac, COM3 on Windows)")
             if isinstance(self.machine, SerialMachine):
                 # One connection per serial port: Windows refuses a second, and on Mac/Linux two readers
                 # would split GRBL's replies. Let go of it first; if connecting fails, simulation is left.
@@ -400,7 +400,7 @@ def create_app(cfg: MachineConfig | None = None, allowed_hosts=()) -> FastAPI:
 
     @app.get("/api/ports")
     def ports():
-        """Serial ports on this laptop, Arduino-like ones first, to fill in the Machine port box."""
+        """Serial ports on this laptop, controller-board-like ones first, to fill in the Machine port box."""
         from ..machine.serial_machine import list_ports
         return {"ports": list_ports()}
 

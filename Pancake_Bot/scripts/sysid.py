@@ -1,7 +1,7 @@
 """Identify the batter flow dynamics (lag tau, dead time, steady width ratio).
 
   python scripts/sysid.py --sim rev_g5                 # check against a known simulated plant
-  python scripts/sysid.py --port /dev/cu.usbmodem1101 # the robot's Arduino (batter loaded, webcam mounted)
+  python scripts/sysid.py --port /dev/cu.usbserial-110 # the robot's MKS board (batter loaded, webcam mounted)
   python scripts/sysid.py --port ... --save            # write tau/dead into config/machine.json
 
 Draws five 150 mm straight lines with learning off and fits the width rise at

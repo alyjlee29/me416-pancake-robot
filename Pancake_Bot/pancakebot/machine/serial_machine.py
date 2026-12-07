@@ -1,7 +1,7 @@
-"""Real robot backend: stream G-code over a USB cable to the Arduino Uno running
-GRBL 1.1, and grab frames from the USB webcam on the laptop.
+"""Real robot backend: stream G-code over a USB cable to the MKS Gen L board running
+grbl-Mega-5X, and grab frames from the USB webcam on the laptop.
 
-`port` is the Arduino's serial port: "/dev/cu.usbmodem1101" (Mac), "/dev/ttyACM0"
+`port` is the board's serial port: "/dev/cu.usbserial-110" (Mac), "/dev/ttyUSB0"
 (Linux) or "COM3" (Windows). A "socket://127.0.0.1:2323" address reaches the GRBL
 emulator over TCP instead (scripts/fake_arduino.py --tcp, for Windows, which has no
 pseudo-terminals); pyserial gives it the same API as a serial port.
@@ -10,11 +10,11 @@ Protocol: send one line, wait for "ok" (GRBL/Marlin ack a line once it is in
 the planner buffer, so motion stays continuous). A reader thread separates
 acks from GRBL '<...>' status reports, which HIL uses for live positions.
 
-Opening the port resets an Arduino Uno, so connect() waits for GRBL's start-up
+Opening the port resets the board, so connect() waits for GRBL's start-up
 banner before it sends anything. It then checks that GRBL was built for this
-robot (`$I`) and that its settings match machine.json (`$$`).
+robot (`$I`: axes and build options) and that its settings match machine.json (`$$`).
 
-What the Arduino owns (GRBL settings: firmware/grbl/settings.txt, written by
+What the board owns (GRBL settings: firmware/grbl/settings.txt, written by
 scripts/grbl_settings.py): homing, soft limits, refusing to move until homed,
 and the Stop / Start / E-stop buttons on the robot. So this class never
 unlocks the controller with $X: it homes before the first move, waits for as
@@ -58,16 +58,16 @@ def explain(reply: str) -> str:
     if reply.startswith("error") and code == "9":
         return "the robot is locked until it homes"
     if reply.startswith("error") and code == "20":
-        return "GRBL doesn't understand a word in this line (an A axis? GRBL on the Uno has only X, Y and Z)"
+        return "GRBL doesn't understand a word in this line (an axis letter this build doesn't have?)"
     return f"controller replied '{reply}'"
 
 
-# USB vendor ids of Arduino boards and of the USB-serial chips on Uno clones
+# USB vendor ids of Arduino boards and of USB-serial chips (the MKS Gen L has a CH340)
 ARDUINO_USB_VIDS = {0x2341, 0x2A03, 0x1A86, 0x0403, 0x10C4}    # Arduino, Arduino.org, CH340, FTDI, CP210x
 
 
 def list_ports() -> list[dict]:
-    """Serial ports on this computer, Arduino-like ones first."""
+    """Serial ports on this computer, controller-board-like ones first."""
     try:
         from serial.tools import list_ports as lp
     except ImportError:
@@ -80,7 +80,7 @@ def list_ports() -> list[dict]:
 
 
 def find_arduino() -> str:
-    """The Arduino's port if exactly one Arduino-like board is plugged in, else ""."""
+    """The board's port if exactly one controller-like board is plugged in, else ""."""
     found = [p["device"] for p in list_ports() if p["arduino"]]
     return found[0] if len(found) == 1 else ""
 
@@ -114,9 +114,10 @@ class SerialMachine(Machine):
         self.stopped = False             # the HMI's Stop was pressed: end the current program quietly
         self.last_alarm = ""
         self.idle_timeout = 600.0        # max wait for a program to finish (a paused robot never times out)
-        self.boot_s = boot_s             # an Uno restarts when the port opens: GRBL's banner comes ~1-2 s later
+        self.boot_s = boot_s             # the board restarts when the port opens: GRBL's banner comes ~1-2 s later
         self._banner = threading.Event()
         self.firmware = ""               # GRBL's `$I` version line
+        self.axes = ""                   # grbl-Mega-5X's `$I` [AXS:5:XYYAZ] letters, in status-report order
         self.build_options = None        # letters of GRBL's `$I` [OPT:...] line
         self.grbl_settings: dict[int, float] = {}
         self.warnings: list[str] = []
@@ -125,19 +126,19 @@ class SerialMachine(Machine):
     def connect(self):
         import serial
         if not self.port:
-            raise SerialError("no USB port: plug in the Arduino and pick its port "
-                              "(e.g. /dev/cu.usbmodem1101 or COM3), or set gcode.port in config/machine.json")
+            raise SerialError("no USB port: plug in the MKS board and pick its port "
+                              "(e.g. /dev/cu.usbserial-110 or COM3), or set gcode.port in config/machine.json")
         url = emulator_url(self.port)
         if url and url.startswith("socket://") and urlsplit(url).hostname not in ("127.0.0.1", "localhost", "::1"):
             raise SerialError("socket:// addresses are only for the GRBL emulator on this computer "
-                              "(socket://127.0.0.1:<port>); the robot's Arduino is on a USB port")
+                              "(socket://127.0.0.1:<port>); the robot's MKS board is on a USB port")
         try:
             if url:
                 self.ser = serial.serial_for_url(url, timeout=0.05)
             else:
                 self.ser = serial.Serial(self.port, self.cfg.gcode.baudrate, timeout=0.05)
         except (serial.SerialException, OSError) as e:
-            raise SerialError(f"could not open {self.port}: {e}. Is the Arduino plugged in, and is no other program "
+            raise SerialError(f"could not open {self.port}: {e}. Is the MKS board plugged in, and is no other program "
                               "(Arduino IDE serial monitor, a G-code sender, another copy of this app) using it?") from e
         self.is_emulator = bool(url)
         self._alive = True
@@ -162,30 +163,32 @@ class SerialMachine(Machine):
             self.state = "Idle"
 
     def _wait_for_grbl(self):
-        """Opening the port resets an Arduino Uno, and GRBL prints "Grbl 1.1h ['$' for help]" once it
+        """Opening the port resets the board, and GRBL prints "Grbl 1.2i ['$' for help]" once it
         has started. Bytes sent before then are lost, so wait for that banner. A board that didn't
         restart (or the emulator) gets a soft reset (ctrl-x), which prints the banner too and keeps
         GRBL's homing lock."""
         if not self._banner.wait(self.boot_s):
             self.realtime(b"\x18")
             if not self._banner.wait(2.0):
-                raise SerialError(f"no answer from GRBL on {self.port}. Is this the Arduino's port, and is GRBL "
+                raise SerialError(f"no answer from GRBL on {self.port}. Is this the MKS board's port, and is GRBL "
                                   f"flashed on it (firmware/grbl/README.md)? GRBL talks at "
                                   f"{self.cfg.gcode.baudrate} baud")
         time.sleep(0.1)
         self._drain_acks()
 
     def _check_grbl(self):
-        """GRBL must be the Pancake Bot build before it homes, and its settings should match machine.json."""
-        self.firmware, self.build_options = "", None
-        self.send("$I", timeout=5)                   # [VER:1.1h.20190825:] [OPT:VZ,15,128] ok
+        """GRBL must be the Pancake Bot build before it moves, and its settings should match machine.json."""
+        self.firmware, self.axes, self.build_options = "", "", None
+        self.send("$I", timeout=5)                   # [VER:1.2i.20260521:] [AXS:5:XYYAZ] [OPT:...Z...,35,255,0] ok
+        if self.axes != grbl.AXES:                   # always: on another layout pump moves turn a Y motor
+            raise SerialError(grbl.wrong_axes(self.axes))
         if self.cfg.gcode.home_cmd:                  # fail closed: only home a build known to be safe
             if self.build_options is None:
                 raise SerialError(grbl.UNKNOWN_BUILD)
             if grbl.ORIGIN_BUILD_OPTION not in self.build_options:
                 raise SerialError(grbl.STOCK_BUILD)
         self.grbl_settings = {}
-        self.send("$$", timeout=5)                   # $0=10 ... $132=100000.000 ok
+        self.send("$$", timeout=5)                   # $0=10 ... $134=0.000 ok
         self.warnings = []
         msg = grbl.mismatch_message(grbl.differences(self.cfg, self.grbl_settings), self.port)
         if msg:
@@ -227,6 +230,8 @@ class SerialMachine(Machine):
             self._banner.set()
         elif line.startswith("[VER:"):
             self.firmware = line.strip("[]")
+        elif line.startswith("[AXS:"):
+            self.axes = line.strip("[]").split(":")[-1]
         elif line.startswith("[OPT:"):
             self.build_options = line[5:].split(",")[0]
         elif line.startswith("$"):
@@ -253,18 +258,24 @@ class SerialMachine(Machine):
         fields = dict(f.split(":", 1) for f in rest.split("|") if ":" in f)
         if "Emu" in fields:                      # our emulator announces its speed-up (real firmware never does)
             self.emulator_speedup = float(fields["Emu"])
-        ax_idx = {"Z": 2, "A": 3}.get(self.cfg.gcode.extruder_axis, 2)
         if "WCO" in fields:
-            v = [float(x) for x in fields["WCO"].split(",")]
-            self.wco = np.array([v[0], v[1], v[ax_idx] if len(v) > ax_idx else 0.0])
+            self.wco = self._xye(fields["WCO"])
         if "MPos" in fields:
-            v = [float(x) for x in fields["MPos"].split(",")]
-            self.mpos = np.array([v[0], v[1], v[ax_idx] if len(v) > ax_idx else 0.0])
+            self.mpos = self._xye(fields["MPos"])
         elif "WPos" in fields:
-            v = [float(x) for x in fields["WPos"].split(",")]
-            self.mpos = np.array([v[0], v[1], v[ax_idx] if len(v) > ax_idx else 0.0]) + self.wco
+            self.mpos = self._xye(fields["WPos"]) + self.wco
         if self.status_cb:
             self.status_cb(time.time(), state, self.mpos - self.wco, self.mpos.copy())
+
+    def _xye(self, csv: str) -> np.ndarray:
+        """A status-report position (one value per axis, in `$I` [AXS:] order) -> (x, y, pump)."""
+        v = [float(x) for x in csv.split(",")]
+        order = self.axes or "XYZ"
+
+        def at(letter: str) -> float:
+            i = order.find(letter)
+            return v[i] if 0 <= i < len(v) else 0.0
+        return np.array([at("X"), at("Y"), at(self.cfg.gcode.extruder_axis.upper())])
 
     # ------------------------------------------------------------ commands
     def send(self, line: str, timeout: float | None = None) -> str:
@@ -330,14 +341,14 @@ class SerialMachine(Machine):
         self._banner.clear()
         self.realtime(b"\x18")
         if not self._banner.wait(3.0):
-            raise SerialError("GRBL didn't restart after a reset: unplug the Arduino's USB cable, plug it back in "
+            raise SerialError("GRBL didn't restart after a reset: unplug the MKS board's USB cable, plug it back in "
                               "and connect again")
         time.sleep(0.1)
         self._drain_acks()
         self.last_alarm = ""
 
     def home(self):
-        """Home the axes (GRBL: X and Y to the front-left switches; never the pump). This sets
+        """Home the axes (GRBL: X and both Y motors to the front-left switches; never the pump). This sets
         the G-code origin and turns on the controller's soft limits."""
         self._recover()
         self.send(self.cfg.gcode.home_cmd, timeout=max(self.ack_timeout, 180.0))

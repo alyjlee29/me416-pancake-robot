@@ -10,8 +10,8 @@ Everything runs today **without the machine**: a physics simulator and a hardwar
 let us build, train and demo while the ME team builds the hardware. When the machine is ready, it is
 the same code with a different backend.
 
-**Hardware:** a laptop runs this app. It sends G-code over a USB cable to an **Arduino Uno with a CNC Shield V3
-running GRBL 1.1** (X, Y, and the batter pump on Z), and a **USB webcam** on the laptop looks down at the pan.
+**Hardware:** a laptop runs this app. It sends G-code over a USB cable to an **MKS Gen L board running
+grbl-Mega-5X** (X, both Y motors, and the batter pump as Z), and a **USB webcam** on the laptop looks down at the pan.
 There is no Raspberry Pi, ESP32 or Wi-Fi link in the robot.
 
 ```
@@ -20,8 +20,8 @@ There is no Raspberry Pi, ESP32 or Wi-Fi link in the robot.
                  │                                            logo/draw)     order, ILC    ▼
                  │                                                           flow model)  Machine
    learning ◄── metrics ◄── segmentation ◄── rectify (ArUco) ◄── camera ◄────────────── ├─ SimMachine   (all simulated)
-   curves        (width, offset, F1, fill)                                              ├─ HILMachine   (real Arduino + simulated batter/camera)
-                                                                                        └─ SerialMachine(real robot: Arduino over USB + webcam)
+   curves        (width, offset, F1, fill)                                              ├─ HILMachine   (real MKS board + simulated batter/camera)
+                                                                                        └─ SerialMachine(real robot: MKS board over USB + webcam)
 ```
 
 ## Quick start (view the simulation)
@@ -93,8 +93,8 @@ and a measuring cup replace them.
 | `pancakebot/sim/` | G-code motion planner, batter-carriage dispenser dynamics (lag, dead time including the fall from the nozzle, slip, ooze, a pulse per roller pass), batter spreading + browning, synthetic camera with ArUco markers |
 | `pancakebot/vision/` | `autocal.py`: marker-free camera calibration (piped batter dots) + pan detection. Also: optional ArUco calibration, batter segmentation (background subtraction), per-stroke width/offset measurement, IoU/F1/fill metrics |
 | `pancakebot/learning/` | Class-level basis-function ILC, pointwise (repeat) ILC, registration ILC, training curricula, extruder system ID |
-| `pancakebot/machine/` | `SimMachine`, `SerialMachine` (G-code to the Arduino over **USB** + the USB webcam), `HILMachine`, `FakeGrbl` (emulates GRBL 1.1 on the Uno, on a pty or TCP), `grbl.py` (the Arduino's GRBL settings, from `machine.json`) |
-| `firmware/grbl/` | [`README.md`](firmware/grbl/README.md): flashing GRBL 1.1h on the Uno with the two `config.h` edits it needs; wiring (TODO until the schematic). `settings.txt`: the GRBL settings, **generated** from `config/machine.json` by `scripts/grbl_settings.py`, which also writes them to the Arduino: X/Y homing (never the pump), soft limits, top speeds, cornering |
+| `pancakebot/machine/` | `SimMachine`, `SerialMachine` (G-code to the MKS board over **USB** + the USB webcam), `HILMachine`, `FakeGrbl` (emulates grbl-Mega-5X on the MKS board, on a pty or TCP), `grbl.py` (the board's GRBL settings, from `machine.json`) |
+| `firmware/grbl/` | [`README.md`](firmware/grbl/README.md): flashing grbl-Mega-5X on the MKS Gen L with the three `config.h` edits it needs, wiring, first motion test. `settings.txt`: the GRBL settings, **generated** from `config/machine.json` by `scripts/grbl_settings.py`, which also writes them to the board: X/Y homing (never the pump), soft limits, top speeds, cornering |
 | `pancakebot/runner.py` | One pancake = one learning trial (draw layer → photo → measure → … → learn) |
 | `pancakebot/hmi/` | FastAPI server + single-page app with four pages. `motion.py` turns a pancake (or a plan) into the 3D replay: nozzle X/Y/Z, pump vs. nozzle flow, and when batter landed on each spot. `static/app.js` runs the pages and the tab lock, `static/motion.js` the two 3D views (Sim, Design), `static/home.js` the Home animation |
 | `scripts/` | `experiment.py` (report figures), `grbl_settings.py`, `fake_arduino.py`, `hil_demo.py`, `sysid.py`, `camera_check.py` (`--list` finds the webcam), `export_gcode.py`, `make_markers.py` (only for the optional marker mode) |
@@ -107,44 +107,44 @@ and a measuring cup replace them.
 | Backend (HMI → Machine) | Motion | Batter + camera | Use it for |
 |---|---|---|---|
 | Simulation | simulated (from the G-code) | simulated: the CAD's 10" pan, the pump on the batter carriage, camera on a rear mast | developing, training, demos |
-| Robot (Arduino over USB, webcam) | real: GRBL on the Arduino, on its USB port (`/dev/cu.usbmodem…`, `COM3`) | real: the USB webcam at `camera.index` | the final product |
-| Hardware-in-the-loop | **real Arduino** (or `scripts/fake_arduino.py`) | simulated from GRBL's reported positions | bring-up *before batter is loaded* (USB link, homing, timing) |
+| Robot (MKS board over USB, webcam) | real: GRBL on the MKS board, on its USB port (`/dev/cu.usbserial-…`, `COM3`) | real: the USB webcam at `camera.index` | the final product |
+| Hardware-in-the-loop | **real MKS board** (or `scripts/fake_arduino.py`) | simulated from GRBL's reported positions | bring-up *before batter is loaded* (USB link, homing, timing) |
 
-The app lists the laptop's serial ports and fills in the Arduino's by itself when exactly one is plugged in.
-When it connects it checks that GRBL is the Pancake Bot build and that its settings match `machine.json`.
+The app lists the laptop's serial ports and fills in the board's by itself when exactly one is plugged in.
+When it connects it checks that GRBL is the Pancake Bot build (axes and options) and that its settings match `machine.json`.
 
 **No markers needed.** The camera is calibrated once by letting the machine pipe 9 batter dots
 (**Calibrate camera** in the app). Before every pancake the camera finds the pan, and the design is
 centred in it, because the robot has no base and the pan is never in quite the same spot.
 
 ```bash
-.venv/bin/python scripts/fake_arduino.py        # pretend Arduino, prints a port like /dev/ttys012 → HMI: Hardware-in-the-loop, that port
+.venv/bin/python scripts/fake_arduino.py        # pretend MKS board, prints a port like /dev/ttys012 → HMI: Hardware-in-the-loop, that port
 .venv/bin/python scripts/fake_arduino.py --tcp 2323   # Windows: port socket://127.0.0.1:2323
 .venv/bin/python scripts/hil_demo.py --fake     # same idea from the command line
 .venv/bin/python scripts/camera_check.py --list # a photo from each camera: set camera.index to the webcam (a laptop's own camera is usually 0)
 ```
 
-### What the Arduino does, and what the laptop does
+### What the MKS board does, and what the laptop does
 
-The laptop plans every pancake, runs the webcam and does all the learning. The Arduino runs GRBL 1.1h with the
+The laptop plans every pancake, runs the webcam and does all the learning. The MKS board runs grbl-Mega-5X with the
 settings in `firmware/grbl/settings.txt`, and owns the machine's own safety, so it holds even if the laptop
 crashes, the cable comes out or the app sends a bad line:
 
-* **Homing:** X and Y go to the front-left switches; the pump on Z never homes. The fixed nozzle passes about
+* **Homing:** X and both Y motors go to the front-left switches; the pump never homes. The fixed nozzle passes about
   20 mm over the pan wall on the way. After power-up GRBL won't move until it has homed. The app homes it
   before its first move (and after any alarm or Stop); it never unlocks it with `$X`.
 * **Soft limits:** it refuses any move outside the travel in `machine.json`, as a second check behind the app's own.
   After a limit alarm GRBL ignores everything until it is reset, so the app resets it before homing again.
-* **Buttons on the robot** (wiring: TODO): *Stop* (Hold) pauses mid-stroke and *Start* (Resume) resumes; the
-  app waits as long as it's paused. *E-stop* (Abort) resets GRBL (also wire it to cut motor power); mid-move,
+* **Buttons on the robot** (if fitted): *Stop* (feed hold) pauses mid-stroke and *Start* (cycle start) resumes; the
+  app waits as long as it's paused. *E-stop* resets GRBL (also wire it to cut motor power); mid-move,
   the app ends the job with a message and homes again next time.
 * **Valve (optional):** the carriage has none, so the pump reverses to stop drips. A pinch valve can go on GRBL's
   coolant pin (`M8` / `M9`).
 
-To set up the Arduino, follow [`firmware/grbl/README.md`](firmware/grbl/README.md): flash GRBL 1.1h with two
-edits to its `config.h` (stock GRBL would home Z, which is the pump), wire it (section 2, still a TODO), then write the
+To set up the MKS board, follow [`firmware/grbl/README.md`](firmware/grbl/README.md): flash grbl-Mega-5X with three
+edits to its `config.h` (axis names for the second Y motor and the pump, homing, origin), wire it, then write the
 settings with `python scripts/grbl_settings.py --apply --port <port>`. Do that again whenever `machine.json`
-changes; the app warns when the Arduino's settings differ, and a test fails if `settings.txt` is stale.
+changes; the app warns when the board's settings differ, and a test fails if `settings.txt` is stale.
 For bring-up before the limit switches are fitted, set `gcode.home_cmd` to `""` and write the settings again:
 the app then only unlocks GRBL and takes the gantry's current position as the origin.
 
@@ -168,7 +168,7 @@ Size control (8/18) is a parameter of every class.
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest -q        # 112 tests, ~80 s: design, G-code, sim, vision + calibration, learning, LLM (mocked), USB/HIL, Arduino GRBL homing/limits/buttons/settings, HMI + 3D replay + security
+.venv/bin/python -m pytest -q        # 115 tests, ~80 s: design, G-code, sim, vision + calibration, learning, LLM (mocked), USB/HIL, MKS board GRBL build/homing/limits/buttons/settings, HMI + 3D replay + security
 ```
 
 ## Security
@@ -182,7 +182,7 @@ The app has **no login**: whoever can open the page can drive the robot. Keep it
   through another name (e.g. Tailscale), start it with `--allow-host <name>`.
 * Every G-code move is checked against `workspace_mm` before it is sent, and designs from the browser are
   validated (freehand points stay on the pancake; image ids can't name files outside `data/uploads/`). The
-  Arduino's GRBL enforces the same travel again with its own soft limits, and its Stop and E-stop buttons work
+  MKS board's GRBL enforces the same travel again with its own soft limits, and its Stop and E-stop buttons work
   without the app. The robot is only reachable through the laptop's USB port: a `socket://` machine address is
   accepted only for the emulator on the laptop itself.
 * The repo is public: keep API keys in environment variables, never in `config/machine.json` or the code.

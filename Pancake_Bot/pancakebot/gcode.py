@@ -1,6 +1,6 @@
-"""Job -> G-code for GRBL 1.1 on the robot's Arduino Uno (dispenser on the Z
-axis; a 4-axis GRBL-protocol board could put it on A, freeing Z for a nozzle
-lift) or Marlin (E axis).
+"""Job -> G-code for grbl-Mega-5X on the robot's MKS Gen L (dispenser on the Z
+axis, which that build drives from the E1 socket; a build with a nozzle lift on
+Z would put the pump on A) or Marlin (E axis).
 
 Absolute positioning for everything; dispenser position is tracked here and
 reset to 0 at the top of every layer program (G92). Each layer is a separate
@@ -58,8 +58,8 @@ class GcodeWriter:
         self.cfg = cfg
         self.ax = cfg.gcode.extruder_axis if cfg.gcode.dialect == "grbl" else "E"
         if cfg.z.enabled and self.ax == "Z":
-            raise ValueError("Z is the nozzle lift, so the pump needs another axis: A on a 4-axis GRBL-protocol "
-                             "board or E on Marlin. GRBL on the Arduino Uno has no axis to spare")
+            raise ValueError("Z is the nozzle lift, so the pump needs another axis: A on a GRBL build with a "
+                             "nozzle lift, or E on Marlin. The robot's grbl-Mega-5X build uses Z for the pump")
         self.e = 0.0
         self.lines: list[str] = []
 
