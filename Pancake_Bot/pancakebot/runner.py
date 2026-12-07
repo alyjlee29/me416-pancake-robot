@@ -166,7 +166,8 @@ class Runner:
             meas.fill_error = meas.fill_spill - meas.fill_holes
         meas.offset_mm = estimate_offset(meas.strokes)
         finalize(meas)
-        report = self.learner.update_from_trial(job, meas, mode if not self.abort else "off", design.title)
+        report = self.learner.update_from_trial(job, meas, mode if not self.abort else "off", design.title,
+                                                record=not self.abort)
         served = self.machine.served_preview(job)
         emit({"stage": "done", "summary": meas.summary(), "report": report})
         return TrialResult(job, meas, report, frames, served, pan)
