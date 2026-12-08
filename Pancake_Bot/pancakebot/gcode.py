@@ -20,6 +20,7 @@ import numpy as np
 
 from .config import MachineConfig
 from .geometry import turn_angles
+from .learning import features as F
 from .planner import Job, PlannedStroke
 
 
@@ -78,6 +79,14 @@ class GcodeWriter:
         f = ext.retract_speed_mm3_s / ext.mm3_per_unit * 60.0
         self.emit(f"G1 {self.ax}{self.e:.5f} F{f:.3f}")
 
+    def e_to(self, e_abs: float, seconds: float):
+        """Pump-only move to e_abs that takes `seconds`."""
+        d = e_abs - self.e
+        if abs(d) < 1e-7 or seconds <= 0:
+            return
+        self.e = e_abs
+        self.emit(f"G1 {self.ax}{self.e:.5f} F{abs(d) / seconds * 60.0:.3f}")
+
     def header(self, layer_idx: int, shade: str):
         self.emit(f"; layer {layer_idx} shade={shade}")
         self.emit("G21")
@@ -106,6 +115,11 @@ class GcodeWriter:
         relief = 0.0
         if not valve and ext.pressure_relief:
             relief = ext.tau_s * ps.width * cfg.bead_height_mm * ps.speed
+        lead = cfg.pump_lead_s()
+        if lead > 0:
+            self._stroke_with_lead(ps, relief, lead)
+            self.z_to(cfg.z.travel_mm)
+            return
         if valve:
             self.emit(cfg.gcode.valve_open)       # tubing stays pressurised behind a closed valve
         else:
@@ -124,6 +138,35 @@ class GcodeWriter:
         else:
             self.e_move(-(ext.retract_mm3 + relief) / ext.mm3_per_unit)
         self.z_to(cfg.z.travel_mm)
+
+    def _stroke_with_lead(self, ps: PlannedStroke, relief: float, lead: float):
+        """The pump moves of a stroke (push, flow, suck back), all `lead` s earlier: the batter takes that
+        long to reach the pan, so it lands under the nozzle. The nozzle waits at the start while the pump
+        gets ahead, and the suck-back starts before the nozzle reaches the end. Same volume as without."""
+        cfg, ext = self.cfg, self.cfg.extruder
+        p, mpu = ps.cmd, ext.mm3_per_unit
+        back = (ext.retract_mm3 + relief) / mpu
+        _, t, _ = F.features(p, ps.speed, cfg.accel_mm_s2)          # when the nozzle passes each sample
+        seg = np.linalg.norm(np.diff(p, axis=0), axis=1)
+        per_mm = ps.width * cfg.bead_height_mm / mpu                # units per mm at flow 1
+        flow_e = np.r_[0, np.cumsum(seg * 0.5 * (ps.flow[1:] + ps.flow[:-1]))] * per_mm
+        # pump position after the push vs time, without the lead: the flow, then the suck-back
+        T = t[-1]
+        kt = np.r_[t, T + max(back / (ext.retract_speed_mm3_s / mpu), 1e-6)]
+        ke = np.r_[flow_e, flow_e[-1] - back]
+        self.e_move((ext.retract_mm3 + ext.prime_mm3 + relief) / mpu)
+        e0 = self.e
+        prev = 0.0
+        for k in ([T] if T < lead else []) + [lead]:                # nozzle waits, pump gets ahead
+            self.e_to(e0 + np.interp(k, kt, ke), k - prev)
+            prev = k
+        e = e0 + np.interp(t + lead, kt, ke)                        # nozzle moves, pump stays ahead
+        rate = np.diff(e) / np.maximum(seg, 1e-9) / per_mm
+        f = ps.speed * 60.0
+        for b in _compress(p, np.r_[rate, rate[-1]])[1:]:
+            self.e = float(e[b])
+            self.emit(f"G1 X{p[b, 0]:.3f} Y{p[b, 1]:.3f} {self.ax}{self.e:.5f} F{f:.0f}")
+        self.e_move(e0 + ke[-1] - self.e)                           # rest of the suck-back
 
     def park(self):
         cfg = self.cfg

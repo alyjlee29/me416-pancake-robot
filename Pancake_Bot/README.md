@@ -158,9 +158,17 @@ stroke**. Three learners update:
    bias, start transients (fast/slow), end transients (fast/slow), corner slow-down, and dots. The
    update is a regularized least-squares step using a nominal lag model as the learning filter. The
    features come from geometry, so what is learned on some words transfers to **new** words.
+   `θ_class = prior + θ_machine + δ_class`: the pump is the same for every class, so most of it is learned
+   once, and each class keeps only a small difference. The prior comes from the step test (`scripts/sysid.py`).
 2. **Repeat model (pointwise ILC).** `u_{k+1}(s) = Q[u_k(s) − L·e_k(s+δ)]` per stroke, for a design printed over and over
    (a café's logo). It uses a phase lead δ = v·τ and a Gaussian Q-filter.
 3. **Registration.** A least-squares XY offset from the lateral errors along the stroke normals.
+
+Two corrections come before the learning. The G-code runs the pump `extruder.dead_s` (batter's fall time)
+ahead of the nozzle, so lines start and end at full width. The camera's width over-read
+(`camera.width_bias_mm`, from `scripts/sysid.py --caliper`) is subtracted from every width it measures.
+`scripts/learning_study.py` compares these against other learning-rate laws in simulation
+(`results/learning_study/summary.md`).
 
 Classes come from the customer survey: **logos/images (16/18)**, letters & numbers (8/18), simple shapes (7/18).
 Size control (8/18) is a parameter of every class.
@@ -168,7 +176,7 @@ Size control (8/18) is a parameter of every class.
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest -q        # 115 tests, ~80 s: design, G-code, sim, vision + calibration, learning, LLM (mocked), USB/HIL, MKS board GRBL build/homing/limits/buttons/settings, HMI + 3D replay + security
+.venv/bin/python -m pytest -q        # 119 tests, ~85 s: design, G-code, sim, vision + calibration, learning, LLM (mocked), USB/HIL, MKS board GRBL build/homing/limits/buttons/settings, HMI + 3D replay + security
 ```
 
 ## Security

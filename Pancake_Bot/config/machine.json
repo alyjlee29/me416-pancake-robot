@@ -38,7 +38,9 @@
     "retract_speed_mm3_s": 300.0,
     "pressure_relief": true,
     "tau_s": 0.3,
-    "dead_s": 0.13
+    "dead_s": 0.13,
+    "start_lead": true,
+    "steady_width_ratio": 1.0
   },
   "z": {
     "enabled": false,
@@ -72,6 +74,7 @@
     "width": 1280,
     "height": 960,
     "rectified_px_per_mm": 3.0,
+    "width_bias_mm": 0.0,
     "calibration": "dots",
     "aruco_dict": "DICT_4X4_50",
     "marker_size_mm": 30.0,

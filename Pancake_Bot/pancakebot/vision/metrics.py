@@ -102,7 +102,8 @@ def _validity(planned, widths):
     return out
 
 
-def measure_lines(mask: np.ndarray, frame: RasterFrame, planned) -> list[StrokeMeasurement]:
+def measure_lines(mask: np.ndarray, frame: RasterFrame, planned, width_bias_mm: float = 0.0) -> list[StrokeMeasurement]:
+    """width_bias_mm: how much wider this camera reads a line than it is (camera.width_bias_mm); subtracted."""
     dt = cv2.distanceTransform(mask.astype(np.uint8), cv2.DIST_L2, 5) / frame.ppm
     valid_geo = _validity(planned, [ps.width for ps in planned]) if planned else []
     out = []
@@ -116,7 +117,7 @@ def measure_lines(mask: np.ndarray, frame: RasterFrame, planned) -> list[StrokeM
         vals = map_coordinates(dt, [px[:, 1], px[:, 0]], order=1, mode="constant", cval=0.0).reshape(len(p), len(tt))
         j = vals.argmax(1)
         mx = vals[np.arange(len(p)), j]
-        width = np.where(mx > 0, 2 * mx - 1.0 / frame.ppm, 0.0)
+        width = np.where(mx > 0, 2 * mx - 1.0 / frame.ppm - width_bias_mm, 0.0)
         # ridge centre = centroid of the top of the DT profile (argmax alone is
         # biased by the flat plateau a pixelised distance transform has)
         top = np.maximum(vals - (mx[:, None] - 0.75 / frame.ppm), 0)
