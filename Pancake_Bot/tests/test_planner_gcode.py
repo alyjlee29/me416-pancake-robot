@@ -19,23 +19,58 @@ def test_mirror_for_flip(cfg):
 
 
 def test_extruded_volume_matches_plan(cfg):
+    """Every stroke pumps its planned volume plus the prime; the rest of each push is sucked back."""
     d, _ = compose(DesignSpec(text_lines=["HI"]), cfg)
     job = plan(d, cfg, Learner(path=None))
-    for li in range(len(job.layers)):
-        moves = GcodeParser(cfg).parse(layer_program(job, li, cfg))
-        e_draw = sum(m.p1[2] - m.p0[2] for m in moves if m.kind == "xy")
-        planned = sum(float(np.sum(np.diff(ps.s) * 0.5 * (ps.flow[1:] + ps.flow[:-1]))) * cfg.mm3_per_mm(ps.role)
-                      for ps in job.layers[li])
-        assert abs(e_draw * cfg.extruder.mm3_per_unit - planned) / planned < 1e-3
+    for lead in (True, False):
+        cfg.extruder.start_lead = lead
+        for li in range(len(job.layers)):
+            moves = GcodeParser(cfg).parse(layer_program(job, li, cfg))
+            pumped = sum(m.p1[2] - m.p0[2] for m in moves) * cfg.extruder.mm3_per_unit
+            planned = sum(float(np.sum(np.diff(ps.s) * 0.5 * (ps.flow[1:] + ps.flow[:-1]))) * cfg.mm3_per_mm(ps.role)
+                          for ps in job.layers[li])
+            prime = cfg.extruder.prime_mm3 * len(job.layers[li])
+            assert abs(pumped - planned - prime) / planned < 1e-3
 
 
 def test_retract_balances_prime(cfg):
+    cfg.extruder.start_lead = False                         # all the line's batter then goes out during XY moves
     d, _ = compose(DesignSpec(text_lines=["I"], pancake_shape="none"), cfg)
     job = plan(d, cfg, Learner(path=None))
     moves = GcodeParser(cfg).parse(layer_program(job, 0, cfg))
     e_only = [m.p1[2] - m.p0[2] for m in moves if m.kind == "e"]
     ext = cfg.extruder
     assert np.isclose(sum(e_only) * ext.mm3_per_unit, ext.prime_mm3 * len(job.layers[0]), rtol=1e-3)  # 5-decimal G-code
+
+
+def test_pump_runs_ahead_by_the_dead_time(cfg):
+    """Batter takes dead_s to reach the pan, so the pump runs that far ahead: lines come out as thick at
+    the start and the end as in the middle (without the lead: thin start, blob at the end)."""
+    from pancakebot.geometry import arclength
+    from pancakebot.learning.sysid import step_test_design
+    from pancakebot.machine.sim_machine import SimMachine, true_lines
+    from pancakebot.runner import Runner
+    from pancakebot.sim.plant import PlantTruth
+
+    def start_end_vs_middle(lead):
+        cfg.extruder.start_lead = lead
+        m = SimMachine(cfg, PlantTruth.preset("rev_g5", pulsation=0.0, flow_noise=0.0))
+        res = Runner(m, cfg, Learner(path=None)).run(step_test_design(cfg), "off")
+        zone = {"start": [], "mid": [], "end": []}
+        for sm in true_lines(m, res.job):
+            s = arclength(sm.target_pts)
+            for k, sel in (("start", s <= 5), ("mid", (s > 30) & (s < s[-1] - 30)), ("end", s >= s[-1] - 5)):
+                zone[k].append(sm.rel_err[sm.valid & sel])
+        z = {k: np.mean(np.concatenate(v)) for k, v in zone.items()}
+        return z["start"] - z["mid"], z["end"] - z["mid"]
+
+    start, end = start_end_vs_middle(False)
+    assert start < -0.12 and end > 0.1
+    start, end = start_end_vs_middle(True)
+    assert abs(start) < 0.08 and abs(end) < 0.08
+    lines = layer_program(plan(step_test_design(cfg), cfg, Learner(path=None)), 0, cfg)
+    i = next(i for i, ln in enumerate(lines) if ln.startswith("G1 X"))
+    assert lines[i - 1].startswith(f"G1 {cfg.gcode.extruder_axis}")       # the pump starts before the nozzle moves
 
 
 def test_grbl_dialect(grbl_cfg):

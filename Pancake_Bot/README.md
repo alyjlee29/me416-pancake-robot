@@ -94,7 +94,7 @@ and a measuring cup replace them.
 | `pancakebot/vision/` | `autocal.py`: marker-free camera calibration (piped batter dots) + pan detection. Also: optional ArUco calibration, batter segmentation (background subtraction), per-stroke width/offset measurement, IoU/F1/fill metrics |
 | `pancakebot/learning/` | Class-level basis-function ILC, pointwise (repeat) ILC, registration ILC, training curricula, extruder system ID |
 | `pancakebot/machine/` | `SimMachine`, `SerialMachine` (G-code to the MKS board over **USB** + the USB webcam), `HILMachine`, `FakeGrbl` (emulates grbl-Mega-5X on the MKS board, on a pty or TCP), `grbl.py` (the board's GRBL settings, from `machine.json`) |
-| `firmware/grbl/` | [`README.md`](firmware/grbl/README.md): flashing grbl-Mega-5X on the MKS Gen L with the three `config.h` edits it needs, wiring, first motion test. `settings.txt`: the GRBL settings, **generated** from `config/machine.json` by `scripts/grbl_settings.py`, which also writes them to the board: X/Y homing (never the pump), soft limits, top speeds, cornering |
+| `firmware/grbl/` | [`README.md`](firmware/grbl/README.md): flashing grbl-Mega-5X on the MKS Gen L with the three `config.h` edits and the `cpu_map.h` edit it needs, wiring, first motion test. `settings.txt`: the GRBL settings, **generated** from `config/machine.json` by `scripts/grbl_settings.py`, which also writes them to the board: X/Y homing (never the pump), soft limits, top speeds, cornering |
 | `pancakebot/runner.py` | One pancake = one learning trial (draw layer → photo → measure → … → learn) |
 | `pancakebot/hmi/` | FastAPI server + single-page app with four pages. `motion.py` turns a pancake (or a plan) into the 3D replay: nozzle X/Y/Z, pump vs. nozzle flow, and when batter landed on each spot. `static/app.js` runs the pages and the tab lock, `static/motion.js` the two 3D views (Sim, Design), `static/home.js` the Home animation |
 | `scripts/` | `experiment.py` (report figures), `grbl_settings.py`, `fake_arduino.py`, `hil_demo.py`, `sysid.py`, `camera_check.py` (`--list` finds the webcam), `export_gcode.py`, `make_markers.py` (only for the optional marker mode) |
@@ -142,8 +142,9 @@ crashes, the cable comes out or the app sends a bad line:
   coolant pin (`M8` / `M9`).
 
 To set up the MKS board, follow [`firmware/grbl/README.md`](firmware/grbl/README.md): flash grbl-Mega-5X with three
-edits to its `config.h` (axis names for the second Y motor and the pump, homing, origin), wire it, then write the
-settings with `python scripts/grbl_settings.py --apply --port <port>`. Do that again whenever `machine.json`
+edits to its `config.h` (axis names for the second Y motor and the pump, homing, origin) and one to `cpu_map.h`
+(the Y motor on E0), wire it, then write the settings with `python scripts/grbl_settings.py --apply --port <port>`.
+Do that again whenever `machine.json`
 changes; the app warns when the board's settings differ, and a test fails if `settings.txt` is stale.
 For bring-up before the limit switches are fitted, set `gcode.home_cmd` to `""` and write the settings again:
 the app then only unlocks GRBL and takes the gantry's current position as the origin.
@@ -158,9 +159,17 @@ stroke**. Three learners update:
    bias, start transients (fast/slow), end transients (fast/slow), corner slow-down, and dots. The
    update is a regularized least-squares step using a nominal lag model as the learning filter. The
    features come from geometry, so what is learned on some words transfers to **new** words.
+   `θ_class = prior + θ_machine + δ_class`: the pump is the same for every class, so most of it is learned
+   once, and each class keeps only a small difference. The prior comes from the step test (`scripts/sysid.py`).
 2. **Repeat model (pointwise ILC).** `u_{k+1}(s) = Q[u_k(s) − L·e_k(s+δ)]` per stroke, for a design printed over and over
    (a café's logo). It uses a phase lead δ = v·τ and a Gaussian Q-filter.
 3. **Registration.** A least-squares XY offset from the lateral errors along the stroke normals.
+
+Two corrections come before the learning. The G-code runs the pump `extruder.dead_s` (batter's fall time)
+ahead of the nozzle, so lines start and end at full width. The camera's width over-read
+(`camera.width_bias_mm`, from `scripts/sysid.py --caliper`) is subtracted from every width it measures.
+`scripts/learning_study.py` compares these against other learning-rate laws in simulation
+(`results/learning_study/summary.md`).
 
 Classes come from the customer survey: **logos/images (16/18)**, letters & numbers (8/18), simple shapes (7/18).
 Size control (8/18) is a parameter of every class.
@@ -168,7 +177,7 @@ Size control (8/18) is a parameter of every class.
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest -q        # 115 tests, ~80 s: design, G-code, sim, vision + calibration, learning, LLM (mocked), USB/HIL, MKS board GRBL build/homing/limits/buttons/settings, HMI + 3D replay + security
+.venv/bin/python -m pytest -q        # 119 tests, ~85 s: design, G-code, sim, vision + calibration, learning, LLM (mocked), USB/HIL, MKS board GRBL build/homing/limits/buttons/settings, HMI + 3D replay + security
 ```
 
 ## Security

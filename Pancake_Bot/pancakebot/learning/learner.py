@@ -3,11 +3,14 @@
 Three learners run trial-to-trial (one "trial" = one pancake):
 
 1. Class-level basis-function ILC (generalises across designs of a class)
-       m(s) = 1 + phi(s) . theta_c
-       theta_c <- theta_c + gamma * dtheta,
-       dtheta = argmin || e + Psi dtheta ||^2 + lam ||dtheta||^2
+       m(s) = 1 + phi(s) . theta_c,    theta_c = prior + theta_machine + delta_c
+       z <- z + gamma * dz,  z = [theta_machine, delta_c...],
+       dz = argmin || e + Psi dz ||^2 + lam (||dtheta_machine||^2 + delta_ridge ||ddelta||^2)
    with Psi = nominal-plant response to each feature (model-based learning
-   filter) and e = relative width error measured by the camera.
+   filter) and e = relative width error measured by the camera. The pump is
+   the same for every class, so most of it is learned once (theta_machine)
+   and each class only keeps what differs (delta_c, held small). prior seeds
+   the flow bias from the step test (sysid steady_width_ratio).
 
 2. Pointwise ILC for exact repeats (e.g. a cafe's logo printed every day)
        u_{k+1}(s) = Q[ u_k(s) - L * e_k(s + delta) ]
@@ -39,10 +42,18 @@ THETA_LO = np.array([-0.6, -1.0, -1.0, -1.5, -1.5, -2.0, -0.9])
 THETA_HI = np.array([1.5, 4.0, 3.0, 1.0, 1.0, 2.0, 2.0])
 
 
+def warm_start_bias(cfg) -> float:
+    """Flow bias that brings the step test's lines (extruder.steady_width_ratio, a true width) to target."""
+    r = cfg.extruder.steady_width_ratio
+    return float(np.clip(1.0 / r - 1.0, THETA_LO[0], THETA_HI[0])) if r > 0 else 0.0
+
+
 @dataclass
 class LearnerConfig:
     gamma: float = 0.7          # class-ILC step (0..1)
     lam: float = 0.02           # Tikhonov regularisation
+    shared: bool = True         # one machine model + small class deltas (False: one theta per class)
+    delta_ridge: float = 10.0   # how much harder the class deltas are held back than the machine model
     repeat_L: float = 0.6       # pointwise ILC gain
     repeat_q_sigma_mm: float = 2.5
     offset_gamma: float = 0.7
@@ -58,15 +69,23 @@ class Learner:
     data: dict = field(default_factory=dict)
     nominal_tau_s: float = F.NOMINAL_TAU_S       # set from config (sysid) by the Runner
     nominal_dead_s: float = F.NOMINAL_DEAD_S
+    prior_bias: float = 0.0                      # flow bias before any learning (configure)
 
     def __post_init__(self):
         if not self.data:
             self.data = self._load()
 
+    def configure(self, cfg) -> None:
+        """Plant model and warm start from the machine config (the Runner calls this)."""
+        self.nominal_tau_s = cfg.extruder.tau_s
+        self.nominal_dead_s = max(cfg.extruder.dead_s - cfg.pump_lead_s(), 0.0)   # the lead cancels the dead time
+        self.prior_bias = warm_start_bias(cfg)
+
     # ------------------------------------------------------------ storage
     def _empty(self):
+        """classes[c].theta: the class's own part (for line classes, its delta from machine.theta when shared)."""
         return {"classes": {c: {"theta": [0.0] * F.K, "trials": 0, "history": []} for c in CLASSES},
-                "machine": {"offset_mm": [0.0, 0.0], "history": []},
+                "machine": {"offset_mm": [0.0, 0.0], "theta": [0.0] * F.K, "history": []},
                 "repeat": {}}
 
     def _load(self):
@@ -100,9 +119,21 @@ class Learner:
         self.save()
 
     # ------------------------------------------------------------ queries used by the planner
+    def _prior(self) -> np.ndarray:
+        b = np.zeros(F.K)
+        b[0] = self.prior_bias
+        return b
+
+    def _base(self) -> np.ndarray:
+        """What every line class starts from: the warm-start prior plus the machine model."""
+        return self._prior() + (np.asarray(self.data["machine"]["theta"], float) if self.cfg.shared else 0.0)
+
     def theta(self, cls: str) -> np.ndarray:
-        c = self.data["classes"].get(cls) or self.data["classes"]["shape"]
-        return np.asarray(c["theta"], float)
+        cls = cls if cls in self.data["classes"] else "shape"
+        own = np.asarray(self.data["classes"][cls]["theta"], float)
+        if cls == "fill":                   # fills learn their own bias from coverage
+            return own
+        return np.clip(self._base() + own, THETA_LO, THETA_HI)
 
     def offset(self) -> np.ndarray:
         return np.asarray(self.data["machine"]["offset_mm"], float)
@@ -130,6 +161,45 @@ class Learner:
         return np.clip(m, 0.05, 4.0)
 
     # ------------------------------------------------------------ learning updates
+    def _class_step(self, blocks: dict) -> None:
+        """One regularised Newton step for the classes drawn in this pancake. blocks: cls -> (Psi, e).
+        Unknowns: [machine theta (if shared), each class's own part]; a class's rows see both."""
+        K, shared = F.K, self.cfg.shared
+        if not blocks:
+            return
+        if not shared and len(blocks) > 1:                 # independent classes: one step each
+            for cls, b in blocks.items():
+                self._class_step({cls: b})
+            return
+        groups = (["machine"] if shared else []) + list(blocks)
+        n = sum(len(e) for _, e in blocks.values())
+        X, e = np.zeros((n, K * len(groups))), np.zeros(n)
+        i = 0
+        for cls, (psi, ec) in blocks.items():
+            r = slice(i, i + len(ec))
+            j = groups.index(cls)
+            X[r, j * K:(j + 1) * K] = psi
+            if shared:
+                X[r, :K] = psi
+            e[r] = ec
+            i += len(ec)
+        ridge = np.concatenate([np.full(K, self.cfg.delta_ridge if shared and g != "machine" else 1.0) for g in groups])
+        active = np.abs(X).sum(0) > 1e-6
+        dz = np.zeros(X.shape[1])
+        A = X[:, active]
+        dz[active] = -np.linalg.solve(A.T @ A + self.cfg.lam * n * np.diag(ridge[active]), A.T @ e)
+        step = {g: self.cfg.gamma * dz[j * K:(j + 1) * K] for j, g in enumerate(groups)}
+        # store each part so that the class's theta stays inside the limits (no wind-up at a limit)
+        base = self._prior()
+        if shared:
+            m = np.asarray(self.data["machine"]["theta"], float) + step["machine"]
+            m = np.clip(base + m, THETA_LO, THETA_HI) - base
+            self.data["machine"]["theta"] = m.tolist()
+            base = base + m
+        for cls in blocks:
+            own = np.asarray(self.data["classes"][cls]["theta"], float) + step[cls]
+            self.data["classes"][cls]["theta"] = (np.clip(base + own, THETA_LO, THETA_HI) - base).tolist()
+
     def update_from_trial(self, job, meas, mode: str = "class", design_title: str = "", record: bool = True) -> dict:
         """job: planner.Job, meas: vision.metrics.TrialMeasurement.
         mode: "class" (generalising) | "repeat" (pointwise for this exact design) | "off".
@@ -148,6 +218,7 @@ class Learner:
             by_cls.setdefault(sm.cls, []).append(sm)
 
         if mode == "class":
+            blocks = {}
             for cls, sms in by_cls.items():
                 rows, errs = [], []
                 for sm in sms:
@@ -157,17 +228,13 @@ class Learner:
                     # the current flow multiplier scales the sensitivity
                     rows.append(psi[sm.valid])
                     errs.append(sm.rel_err[sm.valid])
-                Psi = np.vstack(rows)
-                e = np.concatenate(errs)
-                active = np.abs(Psi).sum(0) > 1e-6
-                dth = np.zeros(F.K)
-                A = Psi[:, active]
-                dth[active] = -np.linalg.solve(A.T @ A + self.cfg.lam * len(e) * np.eye(active.sum()), A.T @ e)
-                th = self.theta(cls) + self.cfg.gamma * dth
-                th = np.clip(th, THETA_LO, THETA_HI)
-                self.data["classes"][cls]["theta"] = th.tolist()
-                report["classes"][cls] = {"theta": th.round(3).tolist(), "n": int(len(e)),
+                blocks[cls] = (np.vstack(rows), np.concatenate(errs))
+            self._class_step(blocks)
+            for cls, (_, e) in blocks.items():
+                report["classes"][cls] = {"theta": self.theta(cls).round(3).tolist(), "n": int(len(e)),
                                           "rms_rel_err": float(np.sqrt(np.mean(e ** 2)))}
+            if self.cfg.shared:
+                report["machine_theta"] = np.round(self.data["machine"]["theta"], 3).tolist()
 
         elif mode == "repeat":
             for sm in meas.strokes:

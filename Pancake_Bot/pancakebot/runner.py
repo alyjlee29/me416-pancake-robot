@@ -40,7 +40,7 @@ class Runner:
         self.machine = machine
         self.cfg = cfg
         self.learner = learner
-        learner.nominal_tau_s, learner.nominal_dead_s = cfg.extruder.tau_s, cfg.extruder.dead_s
+        learner.configure(cfg)
         self.calib_path = calib_path or DATA_DIR / "calibration" / f"camera_{machine.kind}.json"
         self.calib: Calibration | None = None
         if cfg.camera.calibration == "dots":
@@ -145,7 +145,7 @@ class Runner:
             frames[f"layer{li}"] = img
             lines = [ps for ps in layer if ps.role == "line"]
             if lines:
-                sms = measure_lines(mask, fr, lines)
+                sms = measure_lines(mask, fr, lines, cfg.camera.width_bias_mm)
                 meas.strokes += sms
                 new = mask & (1 - cv2.dilate(prev, np.ones((3, 3), np.uint8)))
                 iou, p, r, f1 = tolerance_scores(new, target_mask(fr, lines), fr)

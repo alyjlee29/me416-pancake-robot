@@ -3,11 +3,11 @@
 ; Flash grbl-Mega-5X with the edits in firmware/grbl/README.md first, then write these to the board:
 ;   python scripts/grbl_settings.py --apply --port <the board's port>
 ; (or paste the lines into a GRBL sender's console). GRBL keeps them in its EEPROM.
-; Axes: X socket = X, Y = Y, Z = second Y motor ($1x2), E1 = pump ($1x4, G-code Z), E0 empty ($1x3 unused).
+; Axes: X socket = X, E0 = Y, Z = second Y motor ($1x2), E1 = pump ($1x4, G-code Z), Y socket empty ($1x3 unused).
 $0=10           ; step pulse, us
 $1=255          ; step idle delay: 255 = motors stay powered, so the gantry stays square and the pump holds
 $2=0            ; step pulse invert
-$3=0            ; direction invert: 1 = X, 2 = Y, 4 = second Y motor, 16 = pump (gcode.dir_invert_mask)
+$3=4            ; direction invert: 1 = X, 2 = Y, 4 = second Y motor, 16 = pump (gcode.dir_invert_mask)
 $4=0            ; step enable invert
 $5=0            ; limit pins invert: 0 = normally-open switches to GND (gcode.limit_pins_invert)
 $6=0            ; probe pin invert

@@ -67,3 +67,21 @@ class SimMachine(Machine):
     def served_preview(self, job):
         return self.camera.render_served(self.batter, self.batter.clock + 60.0, job.design.center_mm,
                                          job.design.diameter_mm)
+
+
+def true_lines(machine, job):
+    """Line widths measured on the simulated batter itself, not through the camera: the simulator's
+    calipers. For a machine with a simulated batter (SimMachine, HILMachine), after the job has run."""
+    import dataclasses
+
+    from ..design.raster import RasterFrame
+    from ..vision.metrics import measure_lines
+    b, tr = machine.batter, machine.truth
+    fr = RasterFrame(np.asarray(b.origin, float), b.ppm, b.shape)
+    off = np.asarray(tr.offset_mm, float)
+    sms = []
+    for li, layer in enumerate(job.layers):           # along the path the nozzle really took
+        lines = [dataclasses.replace(ps, target=ps.cmd * tr.scale + off) for ps in layer if ps.role == "line"]
+        if lines and li < len(b.layer_masks):
+            sms += measure_lines(b.layer_masks[li].astype(np.uint8), fr, lines)
+    return sms

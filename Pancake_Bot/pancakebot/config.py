@@ -51,10 +51,16 @@ class ExtruderConfig:
     # The pump tubing stores a little pressurised batter (~tau x flow). Without a shut-off valve,
     # suck that volume back at each stroke end and push it back at the next start.
     pressure_relief: bool = True
-    # Nominal flow dynamics used by the ILC learning filter: a short outlet, plus ~0.11 s for the
-    # batter to fall 60 mm. Estimates: replace with `python scripts/sysid.py --save` results.
+    # Nominal flow dynamics used by the ILC learning filter. tau_s: a short outlet, an estimate until
+    # `python scripts/sysid.py --save`. dead_s: ~0.11 s for the batter to fall 60 mm plus ~0.02 s in the
+    # pump; the step test can't see it (it reads 0.02-0.1 s on simulated pumps with 0.13-0.2 s), so set it by hand.
     tau_s: float = 0.3
     dead_s: float = 0.13
+    # Run the pump dead_s ahead of the nozzle, so batter lands where the nozzle is from the first mm.
+    start_lead: bool = True
+    # Line width the step test reaches with learning off / target (`scripts/sysid.py --save`).
+    # Seeds the learner's flow bias so the first pancakes are close. 1.0 = not measured.
+    steady_width_ratio: float = 1.0
 
 
 @dataclass
@@ -90,7 +96,7 @@ class GcodeConfig:
     # settings ($100-$104, $3, $5) together with the travel, speeds and homing above.
     xy_steps_per_mm: float = 80.0       # 3200 steps per turn (team's MKS test sketches) / 40 mm (GT2 belt, 20 teeth)
     pump_steps_per_unit: float = 6400.0  # one turn per unit: ME360 test sketch's E1 value, not yet checked on the pump
-    dir_invert_mask: int = 0            # flip a motor: 1 = X, 2 = Y, 4 = second Y motor, 16 = pump
+    dir_invert_mask: int = 4            # flip a motor: 1 = X, 2 = Y, 4 = second Y motor, 16 = pump
     limit_pins_invert: bool = False     # False: normally-open switches to GND; True: normally-closed
 
 
@@ -113,6 +119,9 @@ class CameraConfig:
     width: int = 1280
     height: int = 960
     rectified_px_per_mm: float = 3.0
+    # How much wider the camera reads a line than calipers measure it once cooked (mm); subtracted from
+    # every width. `scripts/sysid.py --caliper --save` measures it. The simulated camera reads ~0.3 mm wide.
+    width_bias_mm: float = 0.0
     # How camera pixels are tied to machine millimetres:
     #   "dots"    - one-time: the machine dispenses 9 batter dots at known spots (no markers needed)
     #   "markers" - ArUco fiducials fixed around the cooking area, re-solved every frame
@@ -194,6 +203,10 @@ class MachineConfig:
     def mm3_per_mm(self, role: str = "line") -> float:
         """Nominal batter volume per mm of path for the target bead."""
         return self.width_for(role) * self.bead_height_mm
+
+    def pump_lead_s(self) -> float:
+        """How far the pump runs ahead of the nozzle (s). Not with a shut-off valve: the valve sets the timing."""
+        return self.extruder.dead_s if self.extruder.start_lead and not self.gcode.valve_open else 0.0
 
     def max_pancake_for_pan(self) -> float:
         return self.pan.flat_diameter_mm - 2 * self.pan.margin_mm

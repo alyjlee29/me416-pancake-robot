@@ -4,16 +4,20 @@ and again for each new batter recipe).
 Draws long straight lines, measures bead width vs. time-since-start with the
 camera and fits   w(t)/w_ss = 1 - exp(-(t - t_d)/tau)   for t > t_d,
 giving the compliance time constant tau, dead time t_d and the steady-state
-width ratio (= gain x nominal-height / real-height). The fitted tau/t_d become
-the ILC's nominal plant model (better model -> faster learning).
+width ratio (= gain x nominal-height / real-height). The ratio seeds the
+learner's flow bias; tau is the ILC's nominal lag. The fit can't tell t_d from
+the lag (it reads 0.02-0.1 s on simulated pumps with 0.13-0.2 s), so the pump
+lead uses the configured dead time instead.
 """
 from __future__ import annotations
+
+import copy
 
 import numpy as np
 from scipy.optimize import curve_fit
 
 from ..config import MachineConfig
-from ..geometry import Design, Layer, Stroke
+from ..geometry import Design, Layer, Stroke, arclength
 from . import features as F
 
 
@@ -51,3 +55,25 @@ def identify(meas, cfg: MachineConfig) -> dict:
     resid = w - _model(t, tau, td, k, a)
     return {"tau_s": float(tau), "dead_s": float(td), "steady_width_ratio": float(k), "head_start": float(a),
             "fit_rms": float(np.sqrt(np.mean(resid ** 2))), "n": int(len(t))}
+
+
+def run_step_test(machine, cfg: MachineConfig, calib_path=None):
+    """Draw the step test with learning off and without the pump lead (the fit needs the raw delay)."""
+    from ..runner import Runner
+    from .learner import Learner
+    c = copy.deepcopy(cfg)
+    c.extruder.start_lead = False
+    return Runner(machine, c, Learner(path=None), calib_path).run(step_test_design(c), "off")
+
+
+def steady_width_mm(strokes) -> float:
+    """Mean width over the middle third of the step test's lines: where the calipers go. (Not the
+    median: camera widths sit on pixel steps, so the median jumps by a third of a mm.)"""
+    w = []
+    for sm in strokes:
+        s = arclength(sm.target_pts)
+        w.append(sm.width_meas[sm.valid & (sm.width_meas > 0) & (s > s[-1] / 3) & (s < 2 * s[-1] / 3)])
+    w = np.concatenate(w) if w else np.zeros(0)
+    if len(w) < 20:
+        raise ValueError("not enough valid width samples - is the camera seeing the lines?")
+    return float(np.mean(w))

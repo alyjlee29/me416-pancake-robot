@@ -457,7 +457,7 @@ def create_app(cfg: MachineConfig | None = None, allowed_hosts=()) -> FastAPI:
     @app.get("/api/learning")
     def learning():
         d = st.learner.data
-        return {"classes": {c: {"theta": v["theta"], "trials": v["trials"],
+        return {"classes": {c: {"theta": st.learner.theta(c).round(4).tolist(), "trials": v["trials"],
                                 "history": [{"score": h["score"], "rms": h.get("class_rms"), "design": h.get("design")}
                                             for h in v["history"]]}
                             for c, v in d["classes"].items()},
