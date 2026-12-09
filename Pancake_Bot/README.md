@@ -94,7 +94,7 @@ and a measuring cup replace them.
 | `pancakebot/vision/` | `autocal.py`: marker-free camera calibration (piped batter dots) + pan detection. Also: optional ArUco calibration, batter segmentation (background subtraction), per-stroke width/offset measurement, IoU/F1/fill metrics |
 | `pancakebot/learning/` | Class-level basis-function ILC, pointwise (repeat) ILC, registration ILC, training curricula, extruder system ID |
 | `pancakebot/machine/` | `SimMachine`, `SerialMachine` (G-code to the MKS board over **USB** + the USB webcam), `HILMachine`, `FakeGrbl` (emulates grbl-Mega-5X on the MKS board, on a pty or TCP), `grbl.py` (the board's GRBL settings, from `machine.json`) |
-| `firmware/grbl/` | [`README.md`](firmware/grbl/README.md): flashing grbl-Mega-5X on the MKS Gen L with the three `config.h` edits it needs, wiring, first motion test. `settings.txt`: the GRBL settings, **generated** from `config/machine.json` by `scripts/grbl_settings.py`, which also writes them to the board: X/Y homing (never the pump), soft limits, top speeds, cornering |
+| `firmware/grbl/` | [`README.md`](firmware/grbl/README.md): flashing grbl-Mega-5X on the MKS Gen L with the three `config.h` edits and the `cpu_map.h` edit it needs, wiring, first motion test. `settings.txt`: the GRBL settings, **generated** from `config/machine.json` by `scripts/grbl_settings.py`, which also writes them to the board: X/Y homing (never the pump), soft limits, top speeds, cornering |
 | `pancakebot/runner.py` | One pancake = one learning trial (draw layer → photo → measure → … → learn) |
 | `pancakebot/hmi/` | FastAPI server + single-page app with four pages. `motion.py` turns a pancake (or a plan) into the 3D replay: nozzle X/Y/Z, pump vs. nozzle flow, and when batter landed on each spot. `static/app.js` runs the pages and the tab lock, `static/motion.js` the two 3D views (Sim, Design), `static/home.js` the Home animation |
 | `scripts/` | `experiment.py` (report figures), `grbl_settings.py`, `fake_arduino.py`, `hil_demo.py`, `sysid.py`, `camera_check.py` (`--list` finds the webcam), `export_gcode.py`, `make_markers.py` (only for the optional marker mode) |
@@ -142,8 +142,9 @@ crashes, the cable comes out or the app sends a bad line:
   coolant pin (`M8` / `M9`).
 
 To set up the MKS board, follow [`firmware/grbl/README.md`](firmware/grbl/README.md): flash grbl-Mega-5X with three
-edits to its `config.h` (axis names for the second Y motor and the pump, homing, origin), wire it, then write the
-settings with `python scripts/grbl_settings.py --apply --port <port>`. Do that again whenever `machine.json`
+edits to its `config.h` (axis names for the second Y motor and the pump, homing, origin) and one to `cpu_map.h`
+(the Y motor on E0), wire it, then write the settings with `python scripts/grbl_settings.py --apply --port <port>`.
+Do that again whenever `machine.json`
 changes; the app warns when the board's settings differ, and a test fails if `settings.txt` is stale.
 For bring-up before the limit switches are fitted, set `gcode.home_cmd` to `""` and write the settings again:
 the app then only unlocks GRBL and takes the gantry's current position as the origin.

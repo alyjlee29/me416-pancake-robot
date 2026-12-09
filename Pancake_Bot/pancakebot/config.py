@@ -96,7 +96,7 @@ class GcodeConfig:
     # settings ($100-$104, $3, $5) together with the travel, speeds and homing above.
     xy_steps_per_mm: float = 80.0       # 3200 steps per turn (team's MKS test sketches) / 40 mm (GT2 belt, 20 teeth)
     pump_steps_per_unit: float = 6400.0  # one turn per unit: ME360 test sketch's E1 value, not yet checked on the pump
-    dir_invert_mask: int = 0            # flip a motor: 1 = X, 2 = Y, 4 = second Y motor, 16 = pump
+    dir_invert_mask: int = 4            # flip a motor: 1 = X, 2 = Y, 4 = second Y motor, 16 = pump
     limit_pins_invert: bool = False     # False: normally-open switches to GND; True: normally-closed
 
 

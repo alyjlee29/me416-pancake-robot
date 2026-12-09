@@ -5,23 +5,24 @@ stepper sockets and a CH340 USB chip), running **[grbl-Mega-5X](https://github.c
 community's GRBL for the Mega 2560. The laptop runs the app and sends G-code to it over the USB cable. A USB
 webcam on the laptop watches the pan.
 
-The team's MKS test sketches (`ME360_Code`, `XandYMotorsTest`, 6 Dec) fixed which motor is on which socket:
+The team's MKS test sketches (`ME360_Code`, `XandYMotorsTest`, 6 Dec) fixed which motor is on which socket. On 8 Dec
+the Y motor moved from the Y socket to E0, because the Y socket wouldn't drive it in the negative direction:
 
 | Socket | Motor | GRBL axis | G-code letter |
 |---|---|---|---|
 | X | X (rides on the left Y carriage) | 1 | X |
-| Y | Y motor on the Y socket | 2 | Y |
+| Y | none | 4 | A (unused) |
 | Z | second Y motor | 3, a clone of Y | Y |
-| E0 | none | 4 | A (unused) |
+| E0 | Y motor | 2 | Y |
 | E1 | batter pump | 5 | Z |
 
 The batter carriage has no nozzle lift, so the app's G-code calls the pump Z. Flashing GRBL replaces the
 test sketches; upload them again from the Arduino IDE if you need them.
 
-## 1. Flash grbl-Mega-5X with three edits (once)
+## 1. Flash grbl-Mega-5X with four edits (once)
 
-Stock grbl-Mega-5X calls the sockets X, Y, Z, A, B and homes the Z socket first. On this robot that is one of
-the two Y motors, so it would twist the gantry, and every pump move would turn a Y motor.
+Stock grbl-Mega-5X calls the sockets X, Y, Z, A, B. On this robot E0 and Z are the two Y motors and E1 the pump,
+so stock GRBL would twist the gantry, and never move the pump.
 
 1. Download <https://github.com/fra589/grbl-Mega-5X> (*Code → Download ZIP*) and unzip it. These edits were
    checked against version 1.2i.20260521.
@@ -32,7 +33,7 @@ the two Y motors, so it would twist the gantry, and every pump move would turn a
 4. Open that library's `config.h` (`libraries/grbl/config.h`) and make these edits. Leave `N_AXIS 5` as it is.
 
    ```c
-   // Edit 1. Axis names: the Z socket is the second Y motor (a clone of Y); E1 is the pump, called Z.
+   // Edit 1. Axis names: axis 3 is the second Y motor (a clone of Y); E1 is the pump, called Z.
    #define AXIS_3_NAME 'Y'   // was 'Z'
    #define AXIS_5_NAME 'Z'   // was 'B'
 
@@ -44,26 +45,46 @@ the two Y motors, so it would twist the gantry, and every pump move would turn a
    #define HOMING_FORCE_SET_ORIGIN                               // remove the // in front of it
    ```
 
-5. *File → Examples → grbl → grblUpload*. Pick *Tools → Board → Arduino Mega or Mega 2560* and the board's port
+5. In `cpu_map.h`, in the first block (`CPU_MAP_2560_RAMPS_BOARD`), swap axis 2's and axis 4's motor pins so
+   Y drives E0. Change only these 10 lines; the limit pins stay, so the Y motor still homes on Y-min.
+
+   ```c
+   // Edit 4. Axis 2 (Y) on E0 (D26, D28, D24); axis 4 (unused A) on the Y socket.
+   #define STEP_PORT_1 A                 // was F
+     #define STEP_PORT_3 F               // was A
+   #define STEP_BIT_1 4                  // was 6
+     #define STEP_BIT_3 6                // was 4
+   #define DIRECTION_PORT_1 A            // was F
+     #define DIRECTION_PORT_3 F          // was A
+   #define DIRECTION_BIT_1 6             // was 7
+     #define DIRECTION_BIT_3 7           // was 6
+   #define STEPPER_DISABLE_PORT_1 A      // was F
+     #define STEPPER_DISABLE_PORT_3 F    // was A
+   ```
+
+6. *File → Examples → grbl → grblUpload*. Pick *Tools → Board → Arduino Mega or Mega 2560* and the board's port
    (`/dev/cu.usbserial-…` on a Mac, `COMx` on Windows), then press *Upload*.
-6. Open the Serial Monitor at 115200 baud with *Newline* line endings. Send `$RST=*` (grbl-Mega-5X needs it
+7. Open the Serial Monitor at 115200 baud with *Newline* line endings. Send `$RST=*` (grbl-Mega-5X needs it
    after an axis change), then `$I`. It must print `[AXS:5:XYYAZ]`, and its `[OPT:...]` line must contain a
    `Z`. Close the Serial Monitor afterwards: only one program can use the port at a time.
 
 The app reads `$I` whenever it connects. With other axes it sends nothing, and without the `Z` it won't home.
-It can't see edit 2, so make all three.
+It can't see edits 2 and 4, so make all four.
 
 ## 2. Wiring
 
 Motor sockets come from the test sketches. Switch and button pins are where grbl-Mega-5X reads them (its
 RAMPS pin map, which the MKS Gen L follows).
 
-* **Motors:** X socket = X, Y and Z sockets = the two Y motors, E1 = pump, E0 empty. Both sketches use 3200
+* **Motors:** X socket = X, E0 and Z sockets = the two Y motors, E1 = pump, Y socket empty. Both sketches use 3200
   steps per turn on X and Y (1/16 microstepping), so `machine.json` has 80 steps/mm (GT2 belt, 20-tooth
   pulleys). For the pump, `ME360_Code` uses 6400 steps per turn; that is `gcode.pump_steps_per_unit` until
   section 4 checks it.
+* **Y drivers:** both Y motors (E0 and Z sockets) run on BIGTREETECH TMC2209 V1.3 drivers, in standalone mode
+  (no UART). Put the MS1 and MS2 jumpers in under both: that is 1/16, which the 80 steps/mm needs (no
+  jumpers is 1/8). Set each one's current with its potentiometer: Vref = 1.41 × the motor current (rms).
 * **Home switches**, normally open, to GND, at the **front-left**: X-min (D3) for X, Y-min (D14) for the Y
-  socket's motor and Z-min (D18) for the Z socket's motor. With one switch per side, each Y motor stops at
+  motor (on E0; edit 4 keeps its switch here) and Z-min (D18) for the second Y motor. With one switch per side, each Y motor stops at
   its own switch, so the gantry squares itself at every homing. With a single Y switch, wire it to both
   Y-min and Z-min. Stay with normally-open switches: with `$5=1` grbl-Mega-5X also reads the empty max pins
   as pressed.
@@ -73,12 +94,11 @@ RAMPS pin map, which the MKS Gen L follows).
   the second Y motor's max switch.
 * **Valve** (optional): GRBL's coolant output is D10 (`M8` / `M9`).
 
-> **TODO: check against the wiring schematic** once it exists: the drivers and their microstepping jumpers
-> (the pump's above all), how many Y switches, and whether the buttons are fitted.
+> **TODO: check against the wiring schematic** once it exists: the X and pump drivers and their microstepping
+> jumpers (the pump's above all), how many Y switches, and whether the buttons are fitted.
 
-**Both Y motors must pull the same way.** `XandYMotorsTest` drove them with the same direction signal,
-`ME360_Code` reversed the Z socket, and only one Y belt was on in the test video. Check before the first long
-move: with the belts off, jog Y (section 4) and watch both pulleys. If they turn opposite ways along the
+**Both Y motors must pull the same way.** On E0 and Z they do with `gcode.dir_invert_mask` 4 (8 Dec). Check again
+whenever a Y motor is rewired: with the belts off, jog Y (section 4) and watch both pulleys. If they turn opposite ways along the
 rails, add 4 to `gcode.dir_invert_mask` and write the settings again.
 
 ## 3. Write the settings (once, and whenever machine.json changes)
@@ -101,7 +121,7 @@ again after changing them.
 
 | Measured | In `machine.json` | GRBL |
 |---|---|---|
-| A motor runs backwards | `gcode.dir_invert_mask`: add 1 for X, 2 for the Y socket's motor, 4 for the Z socket's, 16 for the pump | `$3` |
+| A motor runs backwards | `gcode.dir_invert_mask`: add 1 for X, 2 for the Y motor (E0), 4 for the second Y motor (Z socket), 16 for the pump | `$3` |
 | A 100 mm square comes out the wrong size | `gcode.xy_steps_per_mm` × 100 / measured size | `$100`–`$102` |
 | Pump: steps per G-code unit | `gcode.pump_steps_per_unit`, together with `extruder.mm3_per_unit` | `$104` |
 | Normally-closed switches | `gcode.limit_pins_invert: true` (see section 2 first) | `$5` |

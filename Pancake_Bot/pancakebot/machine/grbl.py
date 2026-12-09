@@ -1,9 +1,9 @@
 """grbl-Mega-5X settings for the robot's MKS Gen L board, generated from config/machine.json.
 
 The MKS Gen L V1.0 (an ATmega2560, like an Arduino Mega) runs grbl-Mega-5X, built with the edits in
-firmware/grbl/README.md. Its stepper sockets, as the team's test sketches wired them:
-X socket = X, Y and Z sockets = the two Y motors (Z is a clone of Y), E1 = the batter pump
-(G-code axis Z), E0 empty. With these settings GRBL owns the machine's own safety, so it holds
+firmware/grbl/README.md. Its stepper sockets: X socket = X, E0 and Z sockets = the two Y motors
+(Z is a clone of Y), E1 = the batter pump (G-code axis Z), Y socket empty. With these settings GRBL owns
+the machine's own safety, so it holds
 even if the laptop crashes, the USB cable comes out or the app sends a bad line:
 
   * homing ($22): X and both Y motors to the front-left switches. The pump never homes
@@ -25,8 +25,8 @@ from dataclasses import dataclass
 from ..config import MachineConfig
 from ..sim.motion import JUNCTION_DEVIATION_MM
 
-# grbl-Mega-5X's axis letters in socket order X, Y, Z, E0, E1, as `$I` prints them ([AXS:5:XYYAZ]):
-# X, Y, the second Y motor (same letter = a clone), A (E0: no motor) and the pump (G-code Z).
+# grbl-Mega-5X's axis letters in axis order, as `$I` prints them ([AXS:5:XYYAZ]): X, Y (on E0 by the cpu_map.h
+# edit), the second Y motor (Z socket; same letter = a clone), A (Y socket: no motor) and the pump (E1, G-code Z).
 AXES = "XYYAZ"
 X, Y, Y2, PUMP = 0, 1, 2, 4       # axis numbers: settings $100+n, $110+n, $120+n, $130+n and bit 1<<n in masks
 
@@ -46,8 +46,8 @@ UNKNOWN_BUILD = ("the MKS board's firmware didn't report its build options ($I),
 def wrong_axes(axes: str) -> str:
     """Why the app won't drive a build whose axes differ from AXES (pump moves would turn a Y motor)."""
     got = f"axes {axes}" if axes else "no axis list ($I has no [AXS:] line, so it isn't grbl-Mega-5X)"
-    return (f"the MKS board's GRBL reports {got}, not {AXES}: X, Y, the second Y motor on the Z socket, "
-            f"A (E0, empty) and the pump on E1 as Z. On this build pump moves could drive a Y motor. {FLASH}")
+    return (f"the MKS board's GRBL reports {got}, not {AXES}: X, Y on E0, the second Y motor on the Z socket, "
+            f"A (Y socket, empty) and the pump on E1 as Z. On this build pump moves could drive a Y motor. {FLASH}")
 
 
 @dataclass(frozen=True)
@@ -69,7 +69,7 @@ def fmt(num: int, value: float) -> str:
 
 
 def settings(cfg: MachineConfig) -> list[Setting]:
-    """Every GRBL setting the Pancake Bot depends on (E0 has no motor, so its $103/$113/$123/$133 aren't)."""
+    """Every GRBL setting the Pancake Bot depends on (axis 4 has no motor, so its $103/$113/$123/$133 aren't)."""
     g, ext = cfg.gcode, cfg.extruder
     if g.dialect != "grbl":
         raise ValueError("the MKS board runs GRBL: set gcode.dialect to grbl")
@@ -136,7 +136,7 @@ def render(cfg: MachineConfig) -> str:
         "; Flash grbl-Mega-5X with the edits in firmware/grbl/README.md first, then write these to the board:",
         ";   python scripts/grbl_settings.py --apply --port <the board's port>",
         "; (or paste the lines into a GRBL sender's console). GRBL keeps them in its EEPROM.",
-        "; Axes: X socket = X, Y = Y, Z = second Y motor ($1x2), E1 = pump ($1x4, G-code Z), E0 empty ($1x3 unused).",
+        "; Axes: X socket = X, E0 = Y, Z = second Y motor ($1x2), E1 = pump ($1x4, G-code Z), Y socket empty ($1x3 unused).",
     ]
     for s in settings(cfg):
         L.append(f"{'$%d=%s' % (s.num, s.text):<16}; {s.name}" + (f", {s.unit}" if s.unit else "")

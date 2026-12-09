@@ -59,7 +59,7 @@
     "home_cmd": "$H",
     "xy_steps_per_mm": 80.0,
     "pump_steps_per_unit": 6400.0,
-    "dir_invert_mask": 0,
+    "dir_invert_mask": 4,
     "limit_pins_invert": false
   },
   "pan": {
