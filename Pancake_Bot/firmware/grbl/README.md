@@ -151,6 +151,30 @@ $J=G91 Z1 F6          pump: exactly one turn, over 10 s
 
 Each line must move what it says, as far as it says. If one doesn't, fix it with the table in section 3.
 
+## 5. Move it by hand from any laptop
+
+The firmware and settings live on the board, so nothing needs installing beyond the Arduino IDE. Don't press
+*Upload*: that replaces GRBL with whatever sketch is open.
+
+1. With the 12 V off, push the gantry to the **front-left corner**. Then turn the 12 V on and plug in the USB.
+2. Arduino IDE: *Tools → Port* → the board's port (`/dev/cu.usbserial-…`, `COMx`). Open the Serial Monitor
+   at 115200 baud with *Newline*.
+3. Send `$H` if the switches are wired, otherwise `$X`. Either way that corner is now 0, 0.
+4. Jog. `+Y` = back, `+X` = right, the pump is `Z` (1 = one turn):
+
+   ```text
+   $J=G91 Y50 F1500      50 mm back (both Y motors)
+   $J=G91 Y-50 F1500     50 mm forward
+   $J=G91 X30 F1500      30 mm right
+   $J=G91 X-30 F1500     30 mm left
+   $J=G91 Z1 F6          pump one turn
+   ?                     where it is: MPos:X,Y,...
+   !                     pause (~ resumes)
+   ```
+
+`error:15` means the move would leave the travel, X 0–175 and Y 0–290 mm from that corner: from the corner,
+move `+` first. An `ALARM` needs `$X` (or `$H`) again. Close the Serial Monitor before running the app.
+
 ## What GRBL does, and what the laptop does
 
 The laptop plans every pancake, runs the camera and does all the learning. GRBL owns the machine's own safety,
