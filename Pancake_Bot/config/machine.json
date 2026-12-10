@@ -36,6 +36,7 @@
     "prime_mm3": 6.0,
     "retract_mm3": 25.0,
     "retract_speed_mm3_s": 300.0,
+    "stream_fraction": 0.9,
     "pressure_relief": true,
     "tau_s": 0.3,
     "dead_s": 0.13,
@@ -61,7 +62,7 @@
     "y_steps_per_mm": 80.0,
     "pump_steps_per_unit": 10740.0,
     "pump_max_steps_s": 3200.0,
-    "dir_invert_mask": 0,
+    "dir_invert_mask": 2,
     "limit_pins_invert": false
   },
   "pan": {

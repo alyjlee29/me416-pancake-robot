@@ -7,7 +7,7 @@
 $0=10           ; step pulse, us
 $1=255          ; step idle delay: 255 = motors stay powered, so the gantry stays square and the pump holds
 $2=0            ; step pulse invert
-$3=0            ; direction invert: 1 = X, 2 = Y, 4 = pump (gcode.dir_invert_mask)
+$3=2            ; direction invert: 1 = X, 2 = Y, 4 = pump (gcode.dir_invert_mask)
 $4=0            ; step enable invert
 $5=0            ; limit pins invert: 0: firmware edit 5 reads the NC X and Y switches (gcode.limit_pins_invert)
 $6=0            ; probe pin invert
@@ -32,6 +32,6 @@ $112=17.877     ; pump max rate, units/min: gcode.pump_max_steps_s
 $120=800.000    ; X acceleration, mm/s2: accel_mm_s2
 $121=800.000    ; Y acceleration, mm/s2
 $122=5.314      ; pump acceleration, units/s2
-$130=175.000    ; X travel, mm: workspace_mm
-$131=288.000    ; Y travel, mm: workspace_mm
+$130=172.500    ; X travel, mm: workspace_mm
+$131=285.500    ; Y travel, mm: workspace_mm
 $132=100000.000 ; pump travel, units: never reached

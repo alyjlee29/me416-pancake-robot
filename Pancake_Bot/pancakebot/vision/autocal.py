@@ -49,7 +49,7 @@ def dot_program(cfg: MachineConfig, center=None, small_turns=0.3, big_turns=0.9)
     from ..gcode import GcodeWriter
     c = np.asarray(center if center is not None else cfg.pancake_center_mm, float)
     ext = cfg.extruder
-    fast = cfg.gcode.pump_max_steps_s / cfg.gcode.pump_steps_per_unit * ext.mm3_per_unit   # mm3/s
+    fast = cfg.pump_top_mm3_s()
     w = GcodeWriter(cfg)
     w.header(0, "calibration dots")
     for cell, p in grid_mm(c).items():

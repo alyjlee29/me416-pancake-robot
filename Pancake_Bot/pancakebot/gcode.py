@@ -111,51 +111,56 @@ class GcodeWriter:
         self.emit(f"G0 X{p[0, 0]:.3f} Y{p[0, 1]:.3f} F{cfg.travel_speed_mm_s * 60:.0f}")
         self.z_to(cfg.z.draw_mm)
         valve = bool(cfg.gcode.valve_open)
+        # extruder.stream_fraction: the pump turns at a fixed rate (mm3/s), whatever the line needs
+        stream = ext.stream_fraction * cfg.pump_top_mm3_s()
+        flow = np.ones_like(ps.flow) if stream else ps.flow
+        vol_per_mm = stream / ps.speed if stream else ps.width * cfg.bead_height_mm
         # Without a valve: push back what the last stroke sucked out, plus the volume
         # the compliant pump tubing stores at this stroke's flow (tau x Q), so flow starts at once.
         relief = 0.0
         if not valve and ext.pressure_relief:
-            relief = ext.tau_s * ps.width * cfg.bead_height_mm * ps.speed
+            relief = ext.tau_s * vol_per_mm * ps.speed
         lead = cfg.pump_lead_s()
         if lead > 0:
-            self._stroke_with_lead(ps, relief, lead)
+            self._stroke_with_lead(ps, flow, vol_per_mm, relief, lead, stream)
             self.z_to(cfg.z.travel_mm)
             return
         if valve:
             self.emit(cfg.gcode.valve_open)       # tubing stays pressurised behind a closed valve
         else:
-            self.e_move((ext.retract_mm3 + ext.prime_mm3 + relief) / ext.mm3_per_unit)
-        idx = _compress(p, ps.flow)
-        vol_per_mm = ps.width * cfg.bead_height_mm
+            self.e_move((ext.retract_mm3 + ext.prime_mm3 + relief) / ext.mm3_per_unit, stream)
+        idx = _compress(p, flow)
         f = ps.speed * 60.0
         for a, b in zip(idx[:-1], idx[1:]):
             seg = np.linalg.norm(np.diff(p[a:b + 1], axis=0), axis=1)
-            fl = 0.5 * (ps.flow[a:b] + ps.flow[a + 1:b + 1])
+            fl = 0.5 * (flow[a:b] + flow[a + 1:b + 1])
             vol = float(np.sum(seg * fl)) * vol_per_mm
             self.e += vol / ext.mm3_per_unit
             self.emit(f"G1 X{p[b, 0]:.3f} Y{p[b, 1]:.3f} {self.ax}{self.e:.5f} F{f:.0f}")
         if valve:
             self.emit(cfg.gcode.valve_close)
         else:
-            self.e_move(-(ext.retract_mm3 + relief) / ext.mm3_per_unit)
+            self.e_move(-(ext.retract_mm3 + relief) / ext.mm3_per_unit, stream)
         self.z_to(cfg.z.travel_mm)
 
-    def _stroke_with_lead(self, ps: PlannedStroke, relief: float, lead: float):
+    def _stroke_with_lead(self, ps: PlannedStroke, flow: np.ndarray, vol_per_mm: float, relief: float,
+                          lead: float, stream: float):
         """The pump moves of a stroke (push, flow, suck back), all `lead` s earlier: the batter takes that
         long to reach the pan, so it lands under the nozzle. The nozzle waits at the start while the pump
-        gets ahead, and the suck-back starts before the nozzle reaches the end. Same volume as without."""
+        gets ahead, and the suck-back starts before the nozzle reaches the end. Same volume as without.
+        stream: the pump's fixed rate (mm3/s) for the push and suck-back too; 0 = the suck-back speed."""
         cfg, ext = self.cfg, self.cfg.extruder
         p, mpu = ps.cmd, ext.mm3_per_unit
         back = (ext.retract_mm3 + relief) / mpu
         _, t, _ = F.features(p, ps.speed, cfg.accel_mm_s2)          # when the nozzle passes each sample
         seg = np.linalg.norm(np.diff(p, axis=0), axis=1)
-        per_mm = ps.width * cfg.bead_height_mm / mpu                # units per mm at flow 1
-        flow_e = np.r_[0, np.cumsum(seg * 0.5 * (ps.flow[1:] + ps.flow[:-1]))] * per_mm
+        per_mm = vol_per_mm / mpu                                   # units per mm at flow 1
+        flow_e = np.r_[0, np.cumsum(seg * 0.5 * (flow[1:] + flow[:-1]))] * per_mm
         # pump position after the push vs time, without the lead: the flow, then the suck-back
         T = t[-1]
-        kt = np.r_[t, T + max(back / (ext.retract_speed_mm3_s / mpu), 1e-6)]
+        kt = np.r_[t, T + max(back / ((stream or ext.retract_speed_mm3_s) / mpu), 1e-6)]
         ke = np.r_[flow_e, flow_e[-1] - back]
-        self.e_move((ext.retract_mm3 + ext.prime_mm3 + relief) / mpu)
+        self.e_move((ext.retract_mm3 + ext.prime_mm3 + relief) / mpu, stream)
         e0 = self.e
         prev = 0.0
         for k in ([T] if T < lead else []) + [lead]:                # nozzle waits, pump gets ahead
@@ -167,7 +172,7 @@ class GcodeWriter:
         for b in _compress(p, np.r_[rate, rate[-1]])[1:]:
             self.e = float(e[b])
             self.emit(f"G1 X{p[b, 0]:.3f} Y{p[b, 1]:.3f} {self.ax}{self.e:.5f} F{f:.0f}")
-        self.e_move(e0 + ke[-1] - self.e)                           # rest of the suck-back
+        self.e_move(e0 + ke[-1] - self.e, stream)                   # rest of the suck-back
 
     def park(self):
         cfg = self.cfg

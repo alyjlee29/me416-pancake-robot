@@ -2,6 +2,8 @@ import json
 import time
 
 import pytest
+
+from pancakebot.config import MachineConfig
 from fastapi.testclient import TestClient
 
 import pancakebot.hmi.server as server
@@ -11,7 +13,9 @@ import pancakebot.hmi.server as server
 def client(tmp_path, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setattr(server, "DATA_DIR", tmp_path)     # don't touch real learned params
-    return TestClient(server.create_app(), base_url="http://127.0.0.1:8000")
+    cfg = MachineConfig.load()
+    cfg.extruder.stream_fraction = 0.0                    # the robot's stream mode over-fills simulated lines
+    return TestClient(server.create_app(cfg), base_url="http://127.0.0.1:8000")
 
 
 def wait_idle(c, timeout=120):

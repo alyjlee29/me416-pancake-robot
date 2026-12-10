@@ -49,6 +49,9 @@ class ExtruderConfig:
     prime_mm3: float = 6.0          # pushed before each stroke (fills the nozzle)
     retract_mm3: float = 25.0       # pulled back after each stroke (pump reverses) - stops drips
     retract_speed_mm3_s: float = 300.0
+    # > 0: every stroke turns the pump at this share of its top speed (gcode.pump_max_steps_s, the calibration
+    # dots' rate), whatever the line needs, so batter streams; lines come out thicker. 0: pump each line's volume.
+    stream_fraction: float = 0.0
     # The pump tubing stores a little pressurised batter (~tau x flow). Without a shut-off valve,
     # suck that volume back at each stroke end and push it back at the next start.
     pressure_relief: bool = True
@@ -207,6 +210,10 @@ class MachineConfig:
     def mm3_per_mm(self, role: str = "line") -> float:
         """Nominal batter volume per mm of path for the target bead."""
         return self.width_for(role) * self.bead_height_mm
+
+    def pump_top_mm3_s(self) -> float:
+        """Batter flow at the pump's top speed (gcode.pump_max_steps_s): the calibration dots' rate."""
+        return self.gcode.pump_max_steps_s / self.gcode.pump_steps_per_unit * self.extruder.mm3_per_unit
 
     def pump_lead_s(self) -> float:
         """How far the pump runs ahead of the nozzle (s). Not with a shut-off valve: the valve sets the timing."""

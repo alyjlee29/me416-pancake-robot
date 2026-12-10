@@ -33,6 +33,24 @@ def test_extruded_volume_matches_plan(cfg):
             assert abs(pumped - planned - prime) / planned < 1e-3
 
 
+def test_stream_fraction_runs_the_pump_near_the_calibration_rate(cfg):
+    """extruder.stream_fraction: every stroke turns the pump at that share of its top speed (the calibration
+    dots' rate), whatever the line needs, so batter streams; never faster than the top speed ($112)."""
+    cfg.extruder.stream_fraction = 0.9
+    top = cfg.gcode.pump_max_steps_s / cfg.gcode.pump_steps_per_unit          # units/s
+    job = plan(compose(DesignSpec(text_lines=["HI"]), cfg)[0], cfg, Learner(path=None))
+    for lead in (False, True):
+        cfg.extruder.start_lead = lead
+        moves = [m for li in range(len(job.layers)) for m in GcodeParser(cfg).parse(layer_program(job, li, cfg))]
+        drawing = [abs(m.p1[2] - m.p0[2]) / (np.linalg.norm(m.p1[:2] - m.p0[:2]) / m.feed) for m in moves
+                   if m.kind == "xy" and abs(m.p1[2] - m.p0[2]) > 1e-4]
+        pump_only = [m.feed for m in moves if m.kind == "e"]
+        assert np.isclose(np.median(drawing), 0.9 * top, rtol=0.01)
+        assert max(pump_only) <= top * 1.001
+        if not lead:     # every move, push and suck-back too (with the lead, the 1 mm moves where the pump
+            assert np.allclose(drawing + pump_only, 0.9 * top, rtol=0.01)   # catches up ask more: $112 caps them)
+
+
 def test_retract_balances_prime(cfg):
     cfg.extruder.start_lead = False                         # all the line's batter then goes out during XY moves
     d, _ = compose(DesignSpec(text_lines=["I"], pancake_shape="none"), cfg)
