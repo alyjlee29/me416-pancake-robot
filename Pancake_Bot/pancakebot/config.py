@@ -41,10 +41,10 @@ class ExtruderConfig:
     kind: str = "pump"
     # Batter volume moved per 1.0 unit of the dispenser axis in G-code.
     # Measure it: run the pump N units of its axis (gcode.extruder_axis) into a measuring cup and divide.
-    # 5000 mm^3 per unit = one rotor turn is an estimate from the CAD: 2 rollers on a Ø9.5 tube bent around a
-    # 26.4 mm radius, ~6.35 mm bore (it fits over the steel nozzle). Change it together with
-    # gcode.pump_steps_per_unit, which sets how far the motor turns per unit.
-    mm3_per_unit: float = 5000.0
+    # 5420 mm^3 per unit = one rotor turn, the theory from the final CAD (10 Dec): 2 x 608 rollers on a 19.5 mm
+    # orbit in a Ø64 track squeeze a 3/8 x 1/4 in tube (it fits over the steel nozzle), centre line R 27.2 mm x
+    # bore 31.7 mm^2. Real pumps give ~80-90% of theory. Change it together with gcode.pump_steps_per_unit.
+    mm3_per_unit: float = 5420.0
     capacity_mm3: float = 145000.0  # bottle: 60 x 50 x 125 mm, <= 145 mL (assembly README)
     prime_mm3: float = 6.0          # pushed before each stroke (fills the nozzle)
     retract_mm3: float = 25.0       # pulled back after each stroke (pump reverses) - stops drips
@@ -98,8 +98,8 @@ class GcodeConfig:
     # settings ($100-$102, $3, $5) together with the travel, speeds and homing above.
     x_steps_per_mm: float = 80.0        # 3200 steps per turn (A4988, all three jumpers: 1/16) / 40 mm (GT2, 20 teeth)
     y_steps_per_mm: float = 80.0        # both Y motors at 1/16 (Y: TMC2209, M0+M1; A: A4988, all three), same as X
-    pump_steps_per_unit: float = 6400.0  # one turn per unit: ME360 test sketch's E1 value, not yet checked on the pump
-    pump_max_steps_s: float = 5333.0     # pump's top speed for jogs and priming ($112): 800 motor RPM at 1/2 step (the sketch ran 250)
+    pump_steps_per_unit: float = 10740.0  # one rotor turn: 200 steps x 2 (Z jumper M0 only = 1/2 step) x 26.85 gearbox
+    pump_max_steps_s: float = 3200.0     # pump's top speed for jogs and priming ($112): 480 motor RPM at 1/2 step (the sketch ran 250)
     dir_invert_mask: int = 0            # flip an axis: 1 = X, 2 = both Y motors, 4 = pump
     limit_pins_invert: bool = False     # keep False: firmware edit 5 reads the NC X and Y switches; True inverts the empty pins too
 

@@ -40,7 +40,8 @@ def test_retract_balances_prime(cfg):
     moves = GcodeParser(cfg).parse(layer_program(job, 0, cfg))
     e_only = [m.p1[2] - m.p0[2] for m in moves if m.kind == "e"]
     ext = cfg.extruder
-    assert np.isclose(sum(e_only) * ext.mm3_per_unit, ext.prime_mm3 * len(job.layers[0]), rtol=1e-3)  # 5-decimal G-code
+    digit = 1e-5 * ext.mm3_per_unit                         # G-code writes pump positions to 5 decimals
+    assert np.isclose(sum(e_only) * ext.mm3_per_unit, ext.prime_mm3 * len(job.layers[0]), atol=len(e_only) * digit)
 
 
 def test_pump_runs_ahead_by_the_dead_time(cfg):

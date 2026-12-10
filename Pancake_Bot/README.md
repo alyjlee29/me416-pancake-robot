@@ -72,7 +72,7 @@ pump pushes batter straight down into the nozzle, a Ø6.35 steel tube. There is 
 fixed 207 mm under the rail tops, and the customer sets the robot's height by hand so it hovers about 5–7 cm above the
 pan (`z.draw_mm = 60`). That clears the 40 mm pan wall, so homing and parking outside the pan still work. The
 carriage's wheels limit X to 175 mm of travel, so pancakes are at most 160 mm. The pump's numbers in the simulator
-(lag, slip, ~5 mL per turn from the tube's size, two roller pulses per turn) are estimates until `scripts/sysid.py`
+(lag, slip, ~5.4 mL per turn from the final CAD, two roller pulses per turn) are estimates until `scripts/sysid.py`
 and a measuring cup replace them.
 
 * **LLM:** the offline rule-based parser is the default, and it's what customers and teammates use (no key, no

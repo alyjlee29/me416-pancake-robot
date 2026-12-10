@@ -43,7 +43,7 @@ class PlantTruth:
         presets = {
             # The batter carriage. ESTIMATES until the pump is measured (scripts/sysid.py, and mL per
             # revolution into a cup): short outlet, so a short lag; 0.11 s to fall 60 mm plus ~0.02 s
-            # in the pump; two rollers at ~5 mL/rev (config: extruder.mm3_per_unit), so one pulse per 2.5 mL.
+            # in the pump; two rollers at ~5 mL/rev (final CAD: 5.42 in theory, real pumps ~85%), so one pulse per 2.5 mL.
             "rev_g5": dict(tau_s=0.3, dead_s=0.13, gain=0.9, pulsation=0.2, pulse_mm3=2500.0,
                            settle_height_mm=1.6),
             "ideal": dict(tau_s=0.02, dead_s=0.0, gain=1.0, pulsation=0.0, settle_height_mm=1.5,

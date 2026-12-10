@@ -73,7 +73,7 @@ What the simulator assumes until the pump is measured:
 | Lag (compliance) | 0.3 s | short outlet; only the pump tubing stretches |
 | Dead time | 0.13 s | 0.11 s for batter to fall 60 mm, plus the pump |
 | Slip | 10% | peristaltic pump with thick batter |
-| Roller pulses | ±20% of flow, one per roller pass (~2.5 mL) | two rollers, ~5 mL per turn: Ø9.5 tube on a 26.4 mm radius, ~6.35 mm bore assumed |
+| Roller pulses | ±20% of flow, one per roller pass (~2.5 mL) | two 608 rollers on a 19.5 mm orbit in a Ø64 track, 3/8 × 1/4 in tube: 5.42 mL per turn in theory (final CAD, 10 Dec), ~85% of that in practice |
 
 What it means for software:
 * No Z moves. At 60 mm the nozzle passes 20 mm over the 40 mm pan wall, so homing and parking outside the pan still
@@ -99,7 +99,7 @@ Software adapts to whatever is built. These values go in `config/machine.json`.
 |---|---|---|
 | Controller | **Arduino Mega + CNC Shield V3 running grbl-Mega-5X** (A4988 drivers; a TMC2209 on Y), on a USB cable to the laptop (the MKS Gen L failed on 9 Dec; a Mega replaced the Uno on 10 Dec). Flash GRBL once with the shield's pin map and five `config.h` edits (shield pins, three axes, X/Y-only homing, origin at the switches, normally-closed switches; `firmware/grbl/README.md`). Its settings, `firmware/grbl/settings.txt`, are generated from `machine.json` and written over USB by `scripts/grbl_settings.py --apply`. GRBL owns homing, soft limits and the Stop / Start / E-stop buttons (`firmware/grbl/README.md`, section 2) | `gcode.dialect = grbl`, `gcode.port` |
 | Axes | X (motor on the left Y carriage, X slot), Y (one motor per side, on the Y and A slots: the A slot is jumpered as a clone of Y; two NC home switches: X, and one Y switch), **Z = batter pump** (Z slot). **No nozzle lift**: the batter carriage's nozzle is fixed, so the pump takes Z (the robot's GRBL has only X, Y, Z). Homing: X and both Y motors to the **front-left** stops. **Never the pump** | `gcode.extruder_axis = Z`, `z.enabled = false` |
-| Pump volume | Run the pump axis (Z) N units into a measuring cup: mm³ per unit (default 5000: one rotor turn, ~5 mL, estimated from the CAD). Motor steps per unit go to GRBL (`$102`) | `extruder.mm3_per_unit`, `gcode.pump_steps_per_unit` |
+| Pump volume | Run the pump axis (Z) N units into a measuring cup: mm³ per unit (default 5420: one rotor turn, 5.42 mL in theory from the final CAD). Motor steps per unit go to GRBL (`$102`) | `extruder.mm3_per_unit`, `gcode.pump_steps_per_unit` |
 | Pump direction | Must reverse (suck-back): the carriage has no nozzle valve | `extruder.pressure_relief` |
 | Nozzle height | Fixed: the tip is 207 mm under the rail tops. The customer sets the robot's height so it hovers ~60 mm (5–7 cm) above the pan floor, which clears the 40 mm pan wall for homing and park: rail tops ~270 mm above a pan on the table, within the legs' 244–364 mm | `z.enabled = false`, `z.draw_mm = 60` |
 | Workspace | The clear travel, **175 × 288 mm**, measured end to end after homing (10 Dec; the CAD gives 175 × 290: X −85…+90, Y −145…+145 mm from the middle), counted from the front-left stops. X ends where the carriage's V-wheels reach the Y carriages (`scripts/carriage_model.py --travel`). Pan centre (85, 145) = the nozzle with both axes in the middle | `workspace_mm`, `pancake_center_mm` |
