@@ -38,11 +38,13 @@ def grid_mm(center) -> dict:
     return {(i, j): c + DOT_SPACING_MM * np.array([i, j], float) for i in (-1, 0, 1) for j in (-1, 0, 1)}
 
 
-def dot_program(cfg: MachineConfig, center=None, small_turns=1.0, big_turns=2.0) -> list[str]:
+def dot_program(cfg: MachineConfig, center=None, small_turns=0.3, big_turns=0.9) -> list[str]:
     """G-code that pipes 9 dots: the nozzle stands still over each point, turns the pump small_turns
-    (big_turns for the orientation dot, >= 1.6x bigger; pump units, 1 = one rotor turn) at its top speed
+    (big_turns for the orientation dot; pump units, 1 = one rotor turn) at its top speed
     (gcode.pump_max_steps_s), waits for the pressure in the pump tubing to bleed off (so every blob is round
-    and centred on its point), retracts, then moves on."""
+    and centred on its point), retracts, then moves on. 0.3 turn made clean dots on the robot (10 Dec);
+    1 turn made ~38 mm puddles, nearly touching on the 55 mm grid. The big dot gets 3x the batter: its
+    area must come out >= 1.6x, and a small puddle's area grows slower than its volume (2x gave 1.55x in the sim)."""
     from ..gcode import GcodeWriter
     c = np.asarray(center if center is not None else cfg.pancake_center_mm, float)
     ext = cfg.extruder
