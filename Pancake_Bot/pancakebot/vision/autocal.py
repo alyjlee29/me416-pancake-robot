@@ -38,29 +38,32 @@ def grid_mm(center) -> dict:
     return {(i, j): c + DOT_SPACING_MM * np.array([i, j], float) for i in (-1, 0, 1) for j in (-1, 0, 1)}
 
 
-def dot_program(cfg: MachineConfig, center=None, small_mm3=40.0, big_mm3=130.0) -> list[str]:
-    """G-code that pipes 9 dots: the nozzle stands still over each point, pushes
-    a fixed volume, waits for the pressure in the pump tubing to bleed off (so every blob is
-    round and centred on its point), retracts, then moves on."""
+def dot_program(cfg: MachineConfig, center=None, small_turns=1.0, big_turns=2.0) -> list[str]:
+    """G-code that pipes 9 dots: the nozzle stands still over each point, turns the pump small_turns
+    (big_turns for the orientation dot, >= 1.6x bigger; pump units, 1 = one rotor turn) at its top speed
+    (gcode.pump_max_steps_s), waits for the pressure in the pump tubing to bleed off (so every blob is round
+    and centred on its point), retracts, then moves on."""
     from ..gcode import GcodeWriter
     c = np.asarray(center if center is not None else cfg.pancake_center_mm, float)
     ext = cfg.extruder
+    fast = cfg.gcode.pump_max_steps_s / cfg.gcode.pump_steps_per_unit * ext.mm3_per_unit   # mm3/s
     w = GcodeWriter(cfg)
     w.header(0, "calibration dots")
     for cell, p in grid_mm(c).items():
         w.emit(f"; dot {cell}")
         w.emit(f"G0 X{p[0]:.3f} Y{p[1]:.3f} F{cfg.travel_speed_mm_s * 60:.0f}")
         w.z_to(cfg.z.draw_mm)
-        vol = big_mm3 if cell == BIG else small_mm3
+        w.dwell(0.05)      # full stop first: straight after an XY move GRBL starts the pump at full speed and it stalls
+        turns = big_turns if cell == BIG else small_turns
         if cfg.gcode.valve_open:
             w.emit(cfg.gcode.valve_open)
-            w.e_move(vol / ext.mm3_per_unit)
+            w.e_move(turns, fast)
             w.dwell(max(1.0, 3.0 * ext.tau_s))
             w.emit(cfg.gcode.valve_close)
         else:
-            w.e_move((ext.retract_mm3 + vol) / ext.mm3_per_unit)
+            w.e_move(turns, fast)
             w.dwell(max(1.0, 3.0 * ext.tau_s))
-            w.e_move(-ext.retract_mm3 / ext.mm3_per_unit)
+            w.e_move(-ext.retract_mm3 / ext.mm3_per_unit, fast)
         w.z_to(cfg.z.travel_mm)
     w.park()
     return w.lines

@@ -99,7 +99,7 @@ class GcodeConfig:
     x_steps_per_mm: float = 80.0        # 3200 steps per turn (A4988, all three jumpers: 1/16) / 40 mm (GT2, 20 teeth)
     y_steps_per_mm: float = 80.0        # both Y motors at 1/16 (Y: TMC2209, M0+M1; A: A4988, all three), same as X
     pump_steps_per_unit: float = 10740.0  # one rotor turn: 200 steps x 2 (Z jumper M0 only = 1/2 step) x 26.85 gearbox
-    pump_max_steps_s: float = 3200.0     # pump's top speed for jogs and priming ($112): 480 motor RPM at 1/2 step (the sketch ran 250)
+    pump_max_steps_s: float = 3200.0     # pump top speed, jogs and calibration dots ($112): 480 motor RPM
     dir_invert_mask: int = 0            # flip an axis: 1 = X, 2 = both Y motors, 4 = pump
     limit_pins_invert: bool = False     # keep False: firmware edit 5 reads the NC X and Y switches; True inverts the empty pins too
 

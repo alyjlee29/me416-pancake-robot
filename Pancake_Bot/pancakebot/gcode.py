@@ -71,12 +71,13 @@ class GcodeWriter:
     def emit(self, s: str):
         self.lines.append(s)
 
-    def e_move(self, d_units: float):
+    def e_move(self, d_units: float, mm3_s: float | None = None):
+        """Pump-only move, at the suck-back speed unless mm3_s is given."""
         if abs(d_units) < 1e-7:
             return
         ext = self.cfg.extruder
         self.e += d_units
-        f = ext.retract_speed_mm3_s / ext.mm3_per_unit * 60.0
+        f = (mm3_s or ext.retract_speed_mm3_s) / ext.mm3_per_unit * 60.0
         self.emit(f"G1 {self.ax}{self.e:.5f} F{f:.3f}")
 
     def e_to(self, e_abs: float, seconds: float):
