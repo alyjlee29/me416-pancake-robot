@@ -116,7 +116,7 @@ def settings(cfg: MachineConfig) -> list[Setting]:
         Setting(24, 200.0, "homing feed", "mm/min"),
         Setting(25, 2000.0, "homing seek", "mm/min"),
         Setting(26, 250, "homing debounce", "ms"),
-        Setting(27, 1.5, "homing pull-off", "mm"),
+        Setting(27, 4.0, "homing pull-off", "mm"),
         *[Setting(100 + n, steps, f"{name} steps/mm", note=key) for n, name, steps, key, _ in axis],
         Setting(100 + PUMP, g.pump_steps_per_unit, "pump steps/unit",
                 note=f"1 unit = {ext.mm3_per_unit:g} mm3 of batter. MEASURE: gcode.pump_steps_per_unit"),
