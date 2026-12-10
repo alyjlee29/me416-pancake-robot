@@ -269,3 +269,21 @@ def test_only_the_last_10_calibration_attempts_are_kept(cfg, tmp_path):
         with pytest.raises(CalibrationError):
             r.calibrate_camera()
     assert len(list((tmp_path / "camera_sim_attempts").iterdir())) == 10
+
+
+class RobotWithoutBatter(NoBatter):
+    kind = "hardware"               # like the robot: never calibrates by itself before a pancake
+
+
+def test_make_without_calibration_says_why_the_last_calibration_failed(cfg, tmp_path):
+    """10 Dec: the star said only "camera not calibrated yet", though a calibration had just run and failed.
+    The reason comes from disk, so it survives an app restart (a new Runner)."""
+    from pancakebot.vision.calibration import CalibrationError
+    path = tmp_path / "camera_hardware.json"
+    m = RobotWithoutBatter(cfg, PlantTruth.preset("ideal"))
+    with pytest.raises(CalibrationError):
+        Runner(m, cfg, Learner(path=None), calib_path=path).calibrate_camera()
+    d, _ = compose(DesignSpec(text_lines=["HI"], diameter_mm=110), cfg)
+    with pytest.raises(CalibrationError, match="last calibration failed: found 0 batter dots") as e:
+        Runner(m, cfg, Learner(path=None), calib_path=path).run(d, "off")
+    assert "camera_hardware_attempts" in str(e.value)                     # where its photos are

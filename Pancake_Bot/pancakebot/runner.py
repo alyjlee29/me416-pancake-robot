@@ -15,7 +15,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .config import DATA_DIR, MachineConfig
+from .config import DATA_DIR, ROOT, MachineConfig
 from .gcode import layer_program
 from .geometry import Design
 from .learning.learner import Learner
@@ -120,9 +120,27 @@ class Runner:
                     raise
             return self.calib
         if self.calib is None:
-            raise CalibrationError("camera not calibrated yet: press 'Calibrate camera' (the machine pipes "
-                                   "9 batter dots into the pan once)")
+            why = self.last_calibration_failure()
+            raise CalibrationError("camera not calibrated yet: " + (
+                f"the last calibration failed: {why}. Press 'Calibrate camera' to try again" if why else
+                "press 'Calibrate camera' (the machine pipes 9 batter dots into the pan once)"))
         return self.calib
+
+    def last_calibration_failure(self) -> str | None:
+        """Why the newest calibration attempt failed and where its photos are; None if it didn't fail or none ran."""
+        try:
+            d = max(p for p in self.attempts_dir.iterdir() if p.is_dir())
+            result = (d / "result.txt").read_text().strip()
+        except (OSError, ValueError):                   # no attempts yet
+            return None
+        if not result.startswith("failed: "):
+            return None
+        reason = result.removeprefix("failed: ").split(": ", 1)[-1]      # without the error's class name
+        try:
+            d = d.relative_to(ROOT)                     # data/calibration/..., from the Pancake_Bot folder
+        except ValueError:
+            pass
+        return f"{reason} (its photos: {d})"
 
     # ------------------------------------------------------------ one pancake
     def run(self, design: Design, mode: str = "class", on_event=None) -> TrialResult:
