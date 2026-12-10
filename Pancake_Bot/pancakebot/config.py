@@ -94,10 +94,11 @@ class GcodeConfig:
     home_cmd: str = "$H"
     # Measured on the robot. scripts/grbl_settings.py --apply writes these into the board's GRBL
     # settings ($100-$104, $3, $5) together with the travel, speeds and homing above.
-    xy_steps_per_mm: float = 80.0       # 3200 steps per turn (team's MKS test sketches) / 40 mm (GT2 belt, 20 teeth)
+    x_steps_per_mm: float = 40.0        # X's driver runs 1/8 (no MS jumpers, measured 9 Dec): 1600 steps per turn / 40 mm
+    y_steps_per_mm: float = 80.0        # both Y motors: 3200 steps per turn (1/16) / 40 mm (GT2 belt, 20 teeth)
     pump_steps_per_unit: float = 6400.0  # one turn per unit: ME360 test sketch's E1 value, not yet checked on the pump
-    dir_invert_mask: int = 4            # flip a motor: 1 = X, 2 = Y, 4 = second Y motor, 16 = pump
-    limit_pins_invert: bool = False     # False: normally-open switches to GND; True: normally-closed
+    dir_invert_mask: int = 2            # flip a motor: 1 = X, 2 = Y, 4 = second Y motor, 16 = pump
+    limit_pins_invert: bool = False     # keep False: firmware edit 4 reads the NC switches; True also inverts the empty max pins
 
 
 @dataclass
@@ -138,7 +139,7 @@ class CameraConfig:
 class MachineConfig:
     # X, Y nozzle travel: the clear travel, X -85..+90 and Y -145..+145 mm from the middle (collision checks in
     # 5 mm steps; X: scripts/carriage_model.py --travel), counted from the front-left stops
-    workspace_mm: tuple = (175.0, 290.0)
+    workspace_mm: tuple = (175.0, 288.0)         # Y measured end to end on the robot (9 Dec); X from the CAD
     pancake_center_mm: tuple = (85.0, 145.0)      # the nozzle with both axes in the middle; the camera refines it
     default_diameter_mm: float = 150.0
     min_diameter_mm: float = 80.0
@@ -157,7 +158,7 @@ class MachineConfig:
     mirror_for_flip: bool = True                  # art is drawn mirrored, then flipped
     # Seconds to wait after each shade layer so it browns darker than the next one.
     layer_dwell_s: dict = field(default_factory=lambda: {"dark": 30.0, "medium": 12.0, "light": 0.0})
-    park_mm: tuple = (0.0, 290.0)                 # head parks at the rear-left stops for photos
+    park_mm: tuple = (0.0, 285.0)                 # head parks near the rear-left stops for photos, 3 mm short of the end
     extruder: ExtruderConfig = field(default_factory=ExtruderConfig)
     z: ZConfig = field(default_factory=ZConfig)
     gcode: GcodeConfig = field(default_factory=GcodeConfig)

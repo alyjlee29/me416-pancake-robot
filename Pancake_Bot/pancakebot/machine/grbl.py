@@ -1,8 +1,8 @@
 """grbl-Mega-5X settings for the robot's MKS Gen L board, generated from config/machine.json.
 
 The MKS Gen L V1.0 (an ATmega2560, like an Arduino Mega) runs grbl-Mega-5X, built with the edits in
-firmware/grbl/README.md. Its stepper sockets: X socket = X, E0 and Z sockets = the two Y motors
-(Z is a clone of Y), E1 = the batter pump (G-code axis Z), Y socket empty. With these settings GRBL owns
+firmware/grbl/README.md. Its stepper sockets: Y socket = X, E0 and Z sockets = the two Y motors
+(Z is a clone of Y), E1 = the batter pump (G-code axis Z), X socket empty. With these settings GRBL owns
 the machine's own safety, so it holds
 even if the laptop crashes, the USB cable comes out or the app sends a bad line:
 
@@ -25,8 +25,8 @@ from dataclasses import dataclass
 from ..config import MachineConfig
 from ..sim.motion import JUNCTION_DEVIATION_MM
 
-# grbl-Mega-5X's axis letters in axis order, as `$I` prints them ([AXS:5:XYYAZ]): X, Y (on E0 by the cpu_map.h
-# edit), the second Y motor (Z socket; same letter = a clone), A (Y socket: no motor) and the pump (E1, G-code Z).
+# grbl-Mega-5X's axis letters in axis order, as `$I` prints them ([AXS:5:XYYAZ]): X (on the Y socket) and Y (on E0)
+# by the cpu_map.h edit, the second Y motor (Z socket; same letter = a clone), A (X socket: no motor) and the pump (E1, G-code Z).
 AXES = "XYYAZ"
 X, Y, Y2, PUMP = 0, 1, 2, 4       # axis numbers: settings $100+n, $110+n, $120+n, $130+n and bit 1<<n in masks
 
@@ -46,8 +46,8 @@ UNKNOWN_BUILD = ("the MKS board's firmware didn't report its build options ($I),
 def wrong_axes(axes: str) -> str:
     """Why the app won't drive a build whose axes differ from AXES (pump moves would turn a Y motor)."""
     got = f"axes {axes}" if axes else "no axis list ($I has no [AXS:] line, so it isn't grbl-Mega-5X)"
-    return (f"the MKS board's GRBL reports {got}, not {AXES}: X, Y on E0, the second Y motor on the Z socket, "
-            f"A (Y socket, empty) and the pump on E1 as Z. On this build pump moves could drive a Y motor. {FLASH}")
+    return (f"the MKS board's GRBL reports {got}, not {AXES}: X on the Y socket, Y on E0, the second Y motor on the Z socket, "
+            f"A (X socket, empty) and the pump on E1 as Z. On this build pump moves could drive a Y motor. {FLASH}")
 
 
 @dataclass(frozen=True)
@@ -88,9 +88,9 @@ def settings(cfg: MachineConfig) -> list[Setting]:
     pump_rate = 2.0 * max(fill_rate, retract_rate)
     pump_accel = max(1.0, 4.0 * cfg.accel_mm_s2 * units_per_mm)
     # The second Y motor is a clone: it needs Y's numbers exactly, or the gantry racks.
-    axis = [(X, "X", g.xy_steps_per_mm, xy_rate, cfg.accel_mm_s2, W),
-            (Y, "Y", g.xy_steps_per_mm, xy_rate, cfg.accel_mm_s2, H),
-            (Y2, "second Y motor", g.xy_steps_per_mm, xy_rate, cfg.accel_mm_s2, H)]
+    axis = [(X, "X", g.x_steps_per_mm, xy_rate, cfg.accel_mm_s2, W),
+            (Y, "Y", g.y_steps_per_mm, xy_rate, cfg.accel_mm_s2, H),
+            (Y2, "second Y motor", g.y_steps_per_mm, xy_rate, cfg.accel_mm_s2, H)]
     return [
         Setting(0, 10, "step pulse", "us"),
         Setting(1, 255, "step idle delay", note="255 = motors stay powered, so the gantry stays square and the pump holds"),
@@ -99,7 +99,7 @@ def settings(cfg: MachineConfig) -> list[Setting]:
                 note="1 = X, 2 = Y, 4 = second Y motor, 16 = pump (gcode.dir_invert_mask)"),
         Setting(4, 0, "step enable invert"),
         Setting(5, int(g.limit_pins_invert), "limit pins invert",
-                note="0 = normally-open switches to GND (gcode.limit_pins_invert)"),
+                note="0: firmware edit 4 reads the NC switches (gcode.limit_pins_invert)"),
         Setting(6, 0, "probe pin invert"),
         Setting(10, 1, "status report", note="machine position"),
         Setting(11, JUNCTION_DEVIATION_MM, "junction deviation", "mm", "corners like the simulator"),
@@ -116,7 +116,8 @@ def settings(cfg: MachineConfig) -> list[Setting]:
         Setting(25, 2000.0, "homing seek", "mm/min"),
         Setting(26, 250, "homing debounce", "ms"),
         Setting(27, 1.5, "homing pull-off", "mm"),
-        *[Setting(100 + n, steps, f"{name} steps/mm", note="gcode.xy_steps_per_mm") for n, name, steps, *_ in axis],
+        *[Setting(100 + n, steps, f"{name} steps/mm", note=f"gcode.{'x' if n == X else 'y'}_steps_per_mm")
+          for n, name, steps, *_ in axis],
         Setting(100 + PUMP, g.pump_steps_per_unit, "pump steps/unit",
                 note=f"1 unit = {ext.mm3_per_unit:g} mm3 of batter. MEASURE: gcode.pump_steps_per_unit"),
         *[Setting(110 + n, rate, f"{name} max rate", "mm/min", "travel_speed_mm_s") for n, name, _, rate, *_ in axis],
@@ -136,7 +137,7 @@ def render(cfg: MachineConfig) -> str:
         "; Flash grbl-Mega-5X with the edits in firmware/grbl/README.md first, then write these to the board:",
         ";   python scripts/grbl_settings.py --apply --port <the board's port>",
         "; (or paste the lines into a GRBL sender's console). GRBL keeps them in its EEPROM.",
-        "; Axes: X socket = X, E0 = Y, Z = second Y motor ($1x2), E1 = pump ($1x4, G-code Z), Y socket empty ($1x3 unused).",
+        "; Axes: Y socket = X, E0 = Y, Z = second Y motor ($1x2), E1 = pump ($1x4, G-code Z), X socket empty ($1x3 unused).",
     ]
     for s in settings(cfg):
         L.append(f"{'$%d=%s' % (s.num, s.text):<16}; {s.name}" + (f", {s.unit}" if s.unit else "")

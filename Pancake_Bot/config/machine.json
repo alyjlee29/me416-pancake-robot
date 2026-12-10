@@ -1,7 +1,7 @@
 {
   "workspace_mm": [
     175.0,
-    290.0
+    288.0
   ],
   "pancake_center_mm": [
     85.0,
@@ -27,7 +27,7 @@
   },
   "park_mm": [
     0.0,
-    290.0
+    285.0
   ],
   "extruder": {
     "kind": "pump",
@@ -57,9 +57,10 @@
     "valve_open": "",
     "valve_close": "",
     "home_cmd": "$H",
-    "xy_steps_per_mm": 80.0,
+    "x_steps_per_mm": 40.0,
+    "y_steps_per_mm": 80.0,
     "pump_steps_per_unit": 6400.0,
-    "dir_invert_mask": 4,
+    "dir_invert_mask": 2,
     "limit_pins_invert": false
   },
   "pan": {

@@ -227,7 +227,7 @@ def test_grbl_settings_own_limits_homing_and_travel():
     assert s[134] == 0 and not s[23] & 16                                # no soft limit on the pump: never homes
     assert s[110] == s[111] == cfg.travel_speed_mm_s * 60                # G0 speed = what the planner assumes
     assert [s[n + 2] for n in (100, 110, 120, 130)] == [s[n + 1] for n in (100, 110, 120, 130)]  # Y clone = Y
-    assert 103 not in s and 133 not in s                                 # axis 4 (Y socket) has no motor
+    assert 103 not in s and 133 not in s                                 # axis 4 (X socket) has no motor
     assert s[1] == 255                                                   # motors stay powered
     from pancakebot.sim.motion import JUNCTION_DEVIATION_MM
     assert s[11] == JUNCTION_DEVIATION_MM                                # corners like the simulator
@@ -238,7 +238,7 @@ def test_grbl_settings_own_limits_homing_and_travel():
 
 def test_grbl_settings_refuse_what_the_build_cannot_do():
     cfg = MachineConfig()
-    cfg.gcode.extruder_axis = "A"                                       # A is axis 4, the empty Y socket
+    cfg.gcode.extruder_axis = "A"                                       # A is axis 4, the empty X socket
     with pytest.raises(ValueError, match="pump is grbl-Mega-5X's Z axis"):
         grbl.settings(cfg)
     cfg = MachineConfig()
@@ -255,10 +255,17 @@ def test_grbl_pump_limits_never_slow_down_drawing():
     assert s[124] / per_mm >= cfg.accel_mm_s2                              # X/Y keep their acceleration
 
 
+def test_x_has_its_own_steps_per_mm():
+    cfg = MachineConfig()
+    cfg.gcode.x_steps_per_mm, cfg.gcode.y_steps_per_mm = 40.0, 80.0      # X's driver at 1/8, the Y drivers at 1/16
+    s = {x.num: float(x.text) for x in grbl.settings(cfg)}
+    assert (s[100], s[101], s[102]) == (40.0, 80.0, 80.0)                # both Y motors always get the same value
+
+
 def test_settings_are_compared_the_way_grbl_prints_them():
     cfg = MachineConfig()
     actual = {x.num: float(x.text) for x in grbl.settings(cfg)}           # what `$$` reads back
     assert grbl.differences(cfg, actual) == []
-    actual[3] = 2.0
-    assert grbl.differences(cfg, actual) == [f"$3 (direction invert) is 2, not {cfg.gcode.dir_invert_mask}"]
+    actual[3] = 5.0
+    assert grbl.differences(cfg, actual) == [f"$3 (direction invert) is 5, not {cfg.gcode.dir_invert_mask}"]
     assert grbl.parse_setting("$100=80.000") == (100, 80.0) and grbl.parse_setting("ok") is None
