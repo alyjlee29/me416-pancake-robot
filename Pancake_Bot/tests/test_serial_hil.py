@@ -22,8 +22,8 @@ def fake(grbl_cfg):
 
 
 def test_stream_and_status(grbl_cfg, fake):
-    """Over a pseudo-terminal, like the board's USB port. It doesn't restart when the port opens
-    (the MKS board does), so the app gets GRBL's banner with a soft reset."""
+    """Over a pseudo-terminal, like the Arduino's USB port. It doesn't restart when the port opens
+    (a real Arduino does), so the app gets GRBL's banner with a soft reset."""
     m = SerialMachine(grbl_cfg, port=fake.port, ack_timeout=5, boot_s=0.2)
     m.connect()
     assert m.firmware and m.status()["link"] == "usb" and not m.warnings
@@ -90,8 +90,8 @@ def test_tcp_link_to_the_emulator(grbl_cfg):
 def test_port_addresses():
     from pancakebot.machine.serial_machine import emulator_url
     assert emulator_url("socket://127.0.0.1:2323") == "socket://127.0.0.1:2323"
-    for port in ("/dev/cu.usbserial-110", "/dev/ttyUSB0", "COM5"):
-        assert emulator_url(port) is None          # a real serial port: the MKS board
+    for port in ("/dev/cu.usbmodem1101", "/dev/ttyACM0", "COM5"):
+        assert emulator_url(port) is None          # a real serial port: the Arduino
     from pancakebot.machine.serial_machine import SerialError
     with pytest.raises(SerialError, match="only for the GRBL emulator"):
         SerialMachine(MachineConfig(), port="socket://example.com:23").connect()   # never a network host
@@ -104,8 +104,8 @@ def test_arduino_is_found_by_its_usb_id(monkeypatch):
 
     from pancakebot.machine.serial_machine import find_arduino, list_ports
     ports = [SimpleNamespace(device="/dev/cu.Bluetooth-Incoming-Port", description="n/a", vid=None),
-             SimpleNamespace(device="/dev/cu.usbserial-110", description="USB2.0-Serial", vid=0x1A86)]  # CH340
+             SimpleNamespace(device="/dev/cu.usbmodem1101", description="Arduino Mega 2560", vid=0x2341)]
     monkeypatch.setattr(lp, "comports", lambda: ports)
-    assert list_ports()[0]["device"] == "/dev/cu.usbserial-110" and find_arduino() == "/dev/cu.usbserial-110"
-    ports.append(SimpleNamespace(device="/dev/cu.usbmodem1101", description="Arduino Uno", vid=0x2341))
+    assert list_ports()[0]["device"] == "/dev/cu.usbmodem1101" and find_arduino() == "/dev/cu.usbmodem1101"
+    ports.append(SimpleNamespace(device="/dev/cu.usbserial-10", description="USB2.0-Serial", vid=0x1A86))
     assert find_arduino() == ""                     # two boards: the user picks one

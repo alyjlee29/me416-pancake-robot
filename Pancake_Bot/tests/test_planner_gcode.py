@@ -82,7 +82,7 @@ def test_grbl_dialect(grbl_cfg):
 
 
 def test_pump_on_z_by_default(cfg):
-    """The carriage has no Z lift, so the pump takes Z (the MKS board's build drives E1 as Z)."""
+    """The carriage has no Z lift, so the pump takes Z (3-axis Arduino GRBL has no A axis)."""
     d, _ = compose(DesignSpec(text_lines=["HI"]), cfg)
     txt = "\n".join(full_program(plan(d, cfg, Learner(path=None)), cfg))
     assert cfg.gcode.extruder_axis == "Z" and "G92 Z0" in txt and " A" not in txt

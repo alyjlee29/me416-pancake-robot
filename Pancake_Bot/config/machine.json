@@ -57,10 +57,11 @@
     "valve_open": "",
     "valve_close": "",
     "home_cmd": "$H",
-    "x_steps_per_mm": 40.0,
+    "x_steps_per_mm": 80.0,
     "y_steps_per_mm": 80.0,
     "pump_steps_per_unit": 6400.0,
-    "dir_invert_mask": 2,
+    "pump_max_steps_s": 5333.0,
+    "dir_invert_mask": 0,
     "limit_pins_invert": false
   },
   "pan": {

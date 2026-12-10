@@ -7,13 +7,13 @@ there. Today engineers run the same app from a clone of this repo (see the
 ## How it works
 
 The customer's own laptop runs the whole app (web page, planner, camera, learning). The robot has no
-computer of its own. Its controller board moves the motors and the pump, and takes G-code from the laptop over a USB
+computer of its own. Its Arduino moves the motors and the pump, and takes G-code from the laptop over a USB
 cable. A USB webcam on a mast over the pan plugs into the laptop too. The app opens in the laptop's browser,
 the way a 3D printer's slicer or a CNC sender does.
 
 ```
 ┌─ laptop ───────────────────────────┐        ┌─ robot ──────────────────────────────┐
-│  browser: http://127.0.0.1:8000    │  USB   │  MKS Gen L board (grbl-Mega-5X):     │
+│  browser: http://127.0.0.1:8000    │  USB   │  Arduino Mega + CNC shield (GRBL):   │
 │  app: planner, camera, learning ───┼───────►│  X/Y motors, batter pump, switches,  │
 │                                  ◄─┼────────┤  Stop / Start / E-stop buttons       │
 │                                    │  USB   │  webcam on the mast, over the pan    │
@@ -23,7 +23,7 @@ the way a 3D printer's slicer or a CNC sender does.
 What follows from that:
 
 * No Wi-Fi setup, no accounts, no internet and no monthly server cost. The robot works wherever the laptop is.
-* The robot is cheap: it has no computer or screen, only the controller board.
+* The robot is cheap: it has no computer or screen, only the Arduino.
 * Nobody else on the network can reach the robot. By default the app only answers the laptop itself.
 * The laptop has to stay with the robot, plugged in and awake, while a pancake is being made.
 
@@ -43,12 +43,12 @@ on Mac, Windows and Linux.
 **3. Connect to the robot.**
 In *Machine*, pick *Robot* and press *Connect*. The app finds the robot's port by itself; with two boards
 plugged in, it lists the ports to choose from.
-*Why:* every laptop names USB ports differently (`/dev/cu.usbserial-…` on a Mac, `COM3` on Windows), and
-customers shouldn't have to know which is which. The board is recognised by its USB id.
+*Why:* every laptop names USB ports differently (`/dev/cu.usbmodem…` on a Mac, `COM3` on Windows), and
+customers shouldn't have to know which is which. The Arduino is recognised by its USB id.
 
 **4. The app checks the robot's controller.**
-It reads the board's firmware build and settings. If they don't match this robot (a fresh or replaced
-board), the app says so, and a button writes the right settings.
+It reads the Arduino's firmware build and settings. If they don't match this robot (a fresh or replaced
+Arduino), the app says so, and a button writes the right settings.
 *Why:* the controller enforces the robot's own limits (travel, speeds, homing). They have to match the
 robot before anything moves. *(The button is planned; today an engineer runs `scripts/grbl_settings.py --apply`.)*
 

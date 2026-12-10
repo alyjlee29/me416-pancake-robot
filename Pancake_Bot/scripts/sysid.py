@@ -1,7 +1,7 @@
 """Identify the batter flow (lag tau, steady width ratio) and the camera's width bias.
 
   python scripts/sysid.py --sim rev_g5                  # check against a known simulated plant
-  python scripts/sysid.py --port /dev/cu.usbserial-110  # the robot's MKS board (batter loaded, webcam mounted)
+  python scripts/sysid.py --port /dev/cu.usbmodem1101   # the robot's Arduino (batter loaded, webcam mounted)
   python scripts/sysid.py --port ... --caliper --save   # also caliper the cooked lines; write config/machine.json
 
 Draws five 150 mm straight lines with learning off and fits the width rise at the start of each line.
