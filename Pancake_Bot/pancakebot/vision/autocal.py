@@ -18,6 +18,7 @@ nowhere fixed to stick fiducials. Instead:
 """
 from __future__ import annotations
 
+import itertools
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -98,6 +99,28 @@ def find_pan_px(img: np.ndarray) -> tuple[float, float, float] | None:
     return None if c is None else tuple(float(v) for v in c[0][0])
 
 
+def _fit_grid(pts: np.ndarray, areas: np.ndarray, c: np.ndarray):
+    """Match 9 blob centres to the grid, the biggest blob to the BIG corner, and fit camera px -> mm.
+    (RMS residual mm, homography), or None if the biggest blob doesn't stand out as the orientation dot."""
+    big = int(np.argmax(areas))
+    ctr = int(np.argmin(np.linalg.norm(pts - pts.mean(0), axis=1)))
+    if big == ctr or areas[big] < 1.6 * np.median(areas):
+        return None
+    ring = [k for k in range(9) if k != ctr]
+    # counter-clockwise in the machine sense: image v points down, so flip it
+    ang = [np.arctan2(-(pts[k, 1] - pts[ctr, 1]), pts[k, 0] - pts[ctr, 0]) for k in ring]
+    ring = [ring[k] for k in np.argsort(ang)]
+    cells = [cell for cell in grid_mm(c) if cell != (0, 0)]
+    cells.sort(key=lambda ij: np.arctan2(ij[1], ij[0]))
+    r0, c0 = ring.index(big), cells.index(BIG)
+    g = grid_mm(c)
+    img_pts = np.asarray([pts[ctr]] + [pts[ring[(r0 + k) % 8]] for k in range(8)], np.float64)
+    mm_pts = np.asarray([g[(0, 0)]] + [g[cells[(c0 + k) % 8]] for k in range(8)], np.float64)
+    H, _ = cv2.findHomography(img_pts, mm_pts, 0)
+    proj = cv2.perspectiveTransform(img_pts.reshape(-1, 1, 2), H).reshape(-1, 2)
+    return float(np.sqrt(np.mean(np.sum((proj - mm_pts) ** 2, axis=1)))), H
+
+
 def solve_dots(before: np.ndarray, after: np.ndarray, cfg: MachineConfig, center=None,
                max_err_mm: float = 2.0) -> Calibration:
     """Find the 9 dots (difference of camera frames before/after dispensing) and
@@ -114,28 +137,14 @@ def solve_dots(before: np.ndarray, after: np.ndarray, cfg: MachineConfig, center
     n, lab, stats, cents = cv2.connectedComponentsWithStats(mask, connectivity=8)
     if n - 1 < 9:
         raise CalibrationError(f"found {n - 1} batter dots, need 9 - is the camera seeing the pan?")
-    idx = 1 + np.argsort(stats[1:, cv2.CC_STAT_AREA])[::-1][:9]      # the 9 biggest blobs (ignore drips)
-    pts, areas = cents[idx], stats[idx, cv2.CC_STAT_AREA].astype(float)
-    big = int(np.argmax(areas))
-    ctr = int(np.argmin(np.linalg.norm(pts - pts.mean(0), axis=1)))
-    if big == ctr or areas[big] < 1.6 * np.median(areas):
+    # the 9 dots: of the 12 biggest blobs (smaller ones are drips), the 9 that line up best as the grid
+    idx = 1 + np.argsort(stats[1:, cv2.CC_STAT_AREA])[::-1][:12]
+    fits = [f for sub in itertools.combinations(idx, 9)
+            if (f := _fit_grid(cents[list(sub)], stats[list(sub), cv2.CC_STAT_AREA].astype(float), c)) is not None]
+    if not fits:
         raise CalibrationError("the big orientation dot didn't stand out from the other 8 - check that batter "
                                "flows freely and the camera sees the whole pan, then calibrate again")
-    ring = [k for k in range(9) if k != ctr]
-    # counter-clockwise in the machine sense: image v points down, so flip it
-    ang = [np.arctan2(-(pts[k, 1] - pts[ctr, 1]), pts[k, 0] - pts[ctr, 0]) for k in ring]
-    ring = [ring[k] for k in np.argsort(ang)]
-    cells = [cell for cell in grid_mm(c) if cell != (0, 0)]
-    cells.sort(key=lambda ij: np.arctan2(ij[1], ij[0]))
-    r0, c0 = ring.index(big), cells.index(BIG)
-    g = grid_mm(c)
-    img_pts = [pts[ctr]] + [pts[ring[(r0 + k) % 8]] for k in range(8)]
-    mm_pts = [g[(0, 0)]] + [g[cells[(c0 + k) % 8]] for k in range(8)]
-    img_pts = np.asarray(img_pts, np.float64)
-    mm_pts = np.asarray(mm_pts, np.float64)
-    H, _ = cv2.findHomography(img_pts, mm_pts, 0)
-    proj = cv2.perspectiveTransform(img_pts.reshape(-1, 1, 2), H).reshape(-1, 2)
-    err = float(np.sqrt(np.mean(np.sum((proj - mm_pts) ** 2, axis=1))))
+    err, H = min(fits, key=lambda f: f[0])
     if err > max_err_mm:
         raise CalibrationError(f"dot calibration residual {err:.2f} mm is too large - check the dots")
     lo, ppm, size = _frame(cfg)

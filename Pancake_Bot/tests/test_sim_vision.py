@@ -85,6 +85,35 @@ def test_dot_calibration_ignores_changes_outside_the_pan(cfg):
     assert calibration_error_mm(solve_dots(before, after, cfg), m, cfg) < 0.5
 
 
+def splash(m, cfg, img, at_mm, r_mm):
+    """Paint batter onto a photo at pan-floor position at_mm (relative to the pan centre)."""
+    p = np.asarray(cfg.pancake_center_mm, float) + at_mm
+    ring = p + r_mm * np.c_[np.cos(np.linspace(0, 2 * np.pi, 64)), np.sin(np.linspace(0, 2 * np.pi, 64))]
+    px = cv2.perspectiveTransform(ring.reshape(-1, 1, 2), m.camera.H_mm2cam).reshape(-1, 2)
+    cv2.fillPoly(img, [np.round(px).astype(np.int32)], (150, 205, 225))
+
+
+def test_dot_calibration_skips_a_blob_that_is_off_the_grid(cfg):
+    """The 9 dots are the 9 blobs that line up as the grid, not just the 9 biggest: batter that dripped into
+    the pan between two dots, bigger than a dot, must not be taken for one."""
+    m, before, after = dot_photos(cfg)
+    splash(m, cfg, after, (-90.0, 20.0), 17.0)
+    assert calibration_error_mm(solve_dots(before, after, cfg), m, cfg) < 0.5
+
+
+def test_dot_calibration_with_a_dot_missing_fails_rather_than_saving_a_wrong_grid(cfg):
+    from pancakebot.vision.calibration import CalibrationError
+    m, before, after = dot_photos(cfg)
+    gone = np.zeros(before.shape[:2], np.uint8)
+    p = cv2.perspectiveTransform((np.asarray(cfg.pancake_center_mm, float) + (55.0, 55.0)).reshape(1, 1, 2),
+                                 m.camera.H_mm2cam).ravel()
+    cv2.circle(gone, (round(p[0]), round(p[1])), 70, 1, -1)
+    after[gone > 0] = before[gone > 0]                  # the last dot didn't come out
+    splash(m, cfg, after, (-90.0, 20.0), 17.0)          # and a drip landed off the grid
+    with pytest.raises(CalibrationError):
+        solve_dots(before, after, cfg)
+
+
 def test_stale_sim_calibration_is_dropped(cfg, tmp_path):
     """A simulated camera is placed from the config, so its calibration must not outlive a
     geometry change; a real camera keeps its homography and only gets the new rectified frame."""
