@@ -15,7 +15,7 @@ from ..config import MachineConfig
 
 WORD = re.compile(r"([A-Z])\s*(-?\d*\.?\d+)")
 
-# Corner speed model, in mm. The MKS board's GRBL gets the same value ($11, machine/grbl.py),
+# Corner speed model, in mm. The Arduino's GRBL gets the same value ($11, machine/grbl.py),
 # so the robot corners the way the simulator plans.
 JUNCTION_DEVIATION_MM = 0.05
 

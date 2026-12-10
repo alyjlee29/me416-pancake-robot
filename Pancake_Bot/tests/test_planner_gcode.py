@@ -82,7 +82,7 @@ def test_grbl_dialect(grbl_cfg):
 
 
 def test_pump_on_z_by_default(cfg):
-    """The carriage has no Z lift, so the pump takes Z (the MKS board's build drives E1 as Z)."""
+    """The carriage has no Z lift, so the pump takes Z (3-axis Arduino GRBL has no A axis)."""
     d, _ = compose(DesignSpec(text_lines=["HI"]), cfg)
     txt = "\n".join(full_program(plan(d, cfg, Learner(path=None)), cfg))
     assert cfg.gcode.extruder_axis == "Z" and "G92 Z0" in txt and " A" not in txt
@@ -131,8 +131,8 @@ def test_default_config_is_the_prototype(cfg):
     """config.py defaults == config/machine.json == the CAD's travel (with the batter carriage), park and pan."""
     from pancakebot.config import MachineConfig
     assert MachineConfig.load().to_dict() == cfg.to_dict()
-    assert cfg.workspace_mm == (175.0, 290.0) and cfg.pancake_center_mm == (85.0, 145.0)
-    assert cfg.park_mm == (0.0, 290.0) and cfg.pan.rim_diameter_mm == 254.0
+    assert cfg.workspace_mm == (175.0, 288.0) and cfg.pancake_center_mm == (85.0, 145.0)   # Y measured on the robot
+    assert cfg.park_mm == (0.0, 285.0) and cfg.pan.rim_diameter_mm == 254.0
     assert not cfg.z.enabled and cfg.z.draw_mm == 60.0      # no Z, nozzle ~5-7 cm over the pan
     # the biggest pancake fits the travel with the pan where the CAD has it
     d, _ = compose(DesignSpec(text_lines=["HI"], diameter_mm=cfg.max_diameter_mm), cfg)

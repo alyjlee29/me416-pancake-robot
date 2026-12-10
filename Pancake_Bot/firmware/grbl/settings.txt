@@ -1,41 +1,37 @@
-; grbl-Mega-5X settings for the Pancake Bot's MKS Gen L. GENERATED from config/machine.json by
+; GRBL settings for the Pancake Bot's Arduino Mega. GENERATED from config/machine.json by
 ; scripts/grbl_settings.py: edit machine.json and regenerate rather than editing this file.
-; Flash grbl-Mega-5X with the edits in firmware/grbl/README.md first, then write these to the board:
-;   python scripts/grbl_settings.py --apply --port <the board's port>
+; Flash GRBL with the edits in firmware/grbl/README.md first, then write these to the Arduino:
+;   python scripts/grbl_settings.py --apply --port <the Arduino's port>
 ; (or paste the lines into a GRBL sender's console). GRBL keeps them in its EEPROM.
-; Axes: X socket = X, E0 = Y, Z = second Y motor ($1x2), E1 = pump ($1x4, G-code Z), Y socket empty ($1x3 unused).
+; CNC Shield V3 slots: X = X, Y = Y, A = second Y motor (jumpered clone of Y), Z = pump.
 $0=10           ; step pulse, us
 $1=255          ; step idle delay: 255 = motors stay powered, so the gantry stays square and the pump holds
 $2=0            ; step pulse invert
-$3=4            ; direction invert: 1 = X, 2 = Y, 4 = second Y motor, 16 = pump (gcode.dir_invert_mask)
+$3=0            ; direction invert: 1 = X, 2 = Y, 4 = pump (gcode.dir_invert_mask)
 $4=0            ; step enable invert
-$5=0            ; limit pins invert: 0 = normally-open switches to GND (gcode.limit_pins_invert)
+$5=0            ; limit pins invert: 0: firmware edit 5 reads the NC X and Y switches (gcode.limit_pins_invert)
 $6=0            ; probe pin invert
 $10=1           ; status report: machine position
 $11=0.050       ; junction deviation, mm: corners like the simulator
 $12=0.002       ; arc tolerance, mm
 $13=0           ; report in inches: 0 = mm
-$22=1           ; homing: X and both Y motors; locked after power-up until homed
+$22=1           ; homing: X and Y; locked after power-up until homed
 $20=1           ; soft limits: refuse moves outside the travel (needs homing)
 $21=0           ; hard limits: the switches only home (motor noise on their wires trips false alarms)
-$23=7           ; homing direction invert: X and both Y motors home toward the front-left
+$23=7           ; homing direction invert: X, Y home toward the front-left; the pump's bit keeps its soft limit positive
 $24=200.000     ; homing feed, mm/min
 $25=2000.000    ; homing seek, mm/min
 $26=250         ; homing debounce, ms
 $27=1.500       ; homing pull-off, mm
-$100=80.000     ; X steps/mm: gcode.xy_steps_per_mm
-$101=80.000     ; Y steps/mm: gcode.xy_steps_per_mm
-$102=80.000     ; second Y motor steps/mm: gcode.xy_steps_per_mm
-$104=6400.000   ; pump steps/unit: 1 unit = 5000 mm3 of batter. MEASURE: gcode.pump_steps_per_unit
+$100=80.000     ; X steps/mm: gcode.x_steps_per_mm
+$101=80.000     ; Y steps/mm: gcode.y_steps_per_mm
+$102=6400.000   ; pump steps/unit: 1 unit = 5000 mm3 of batter. MEASURE: gcode.pump_steps_per_unit
 $110=6000.000   ; X max rate, mm/min: travel_speed_mm_s
-$111=6000.000   ; Y max rate, mm/min: travel_speed_mm_s
-$112=6000.000   ; second Y motor max rate, mm/min: travel_speed_mm_s
-$114=7.200      ; pump max rate, units/min
+$111=6000.000   ; Y max rate, mm/min
+$112=49.997     ; pump max rate, units/min: gcode.pump_max_steps_s
 $120=800.000    ; X acceleration, mm/s2: accel_mm_s2
-$121=800.000    ; Y acceleration, mm/s2: accel_mm_s2
-$122=800.000    ; second Y motor acceleration, mm/s2: accel_mm_s2
-$124=5.760      ; pump acceleration, units/s2
+$121=800.000    ; Y acceleration, mm/s2
+$122=5.760      ; pump acceleration, units/s2
 $130=175.000    ; X travel, mm: workspace_mm
-$131=290.000    ; Y travel, mm: workspace_mm
-$132=290.000    ; second Y motor travel, mm: workspace_mm
-$134=0.000      ; pump travel: 0 = no soft limit: the pump never homes
+$131=288.000    ; Y travel, mm: workspace_mm
+$132=100000.000 ; pump travel, units: never reached

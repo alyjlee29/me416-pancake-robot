@@ -2,8 +2,8 @@
 batter + camera are simulated from the controller's reported positions.
 
   python scripts/hil_demo.py --fake                 # no hardware: GRBL emulator on a pty (25x speed)
-  python scripts/hil_demo.py --port /dev/cu.usbserial-110 --pancakes 3
-      (the robot's MKS board + GRBL with motors connected; NO batter needed. Run with the
+  python scripts/hil_demo.py --port /dev/cu.usbmodem1101 --pancakes 3
+      (the robot's Arduino + GRBL with motors connected; NO batter needed. Run with the
        pump motor disconnected or the bottle empty.)
 """
 import argparse

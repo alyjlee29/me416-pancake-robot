@@ -15,9 +15,10 @@ under the rail tops. There is no Z axis: the customer sets the robot's height by
 hand so the nozzle hovers ~5-7 cm above the pan (ME team, 1 Dec 2026). Still
 assumed: the pump's numbers (lag, mL per turn) and the camera mast.
 
-Electronics (6 Dec 2026): a laptop runs this app and talks over a USB cable to an
-MKS Gen L V1.0 board running grbl-Mega-5X (X, both Y motors, and the pump as G-code Z),
-and a USB webcam on the laptop looks down at the pan. No Raspberry Pi, no ESP32, no Wi-Fi.
+Electronics (10 Dec 2026, after the MKS Gen L board failed): a laptop runs this app and
+talks over a USB cable to an Arduino Mega with a CNC Shield V3 running grbl-Mega-5X (X, Y with
+the A slot cloning it, and the pump on Z), and a USB webcam on the laptop looks down at the
+pan. No Raspberry Pi, no ESP32, no Wi-Fi.
 
 Machine coordinates (the G-code frame): origin = nozzle with both axes at their
 front-left stops (home), +X to the right, +Y toward the back.
@@ -77,27 +78,30 @@ class ZConfig:
 
 @dataclass
 class GcodeConfig:
-    # "grbl" = grbl-Mega-5X on the robot's MKS Gen L board (firmware/grbl/README.md)
+    # "grbl" = grbl-Mega-5X on the robot's Arduino Mega (firmware/grbl/README.md)
     # "marlin" = Marlin (E axis), for trying the software on a 3D-printer board
     dialect: str = "grbl"
-    # Pump motor axis (Marlin always uses E). Z: the board's build names its E1 socket (the pump) Z;
-    # the Z socket drives the second Y motor. The carriage has no nozzle lift.
+    # Pump motor axis (Marlin always uses E). Z: the carriage has no nozzle lift, and the robot's GRBL has
+    # only X, Y and Z. A nozzle lift would need a 4-axis controller, with the pump on A.
     extruder_axis: str = "Z"
-    # The board's USB port: /dev/cu.usbserial-110 (Mac), /dev/ttyUSB0 (Linux), COM3 (Windows).
-    # Empty: the app uses the board it finds, if exactly one is plugged in.
+    # The Arduino's USB port: /dev/cu.usbmodem1101 or, on a CH340 clone, /dev/cu.usbserial-110 (Mac),
+    # /dev/ttyACM0 or /dev/ttyUSB0 (Linux), COM3 (Windows).
+    # Empty: the app uses the Arduino it finds, if exactly one is plugged in.
     port: str = ""
-    baudrate: int = 115200          # grbl-Mega-5X's speed
-    valve_open: str = ""            # optional shut-off valve, e.g. "M8" (GRBL's coolant output: D10)
+    baudrate: int = 115200          # GRBL's speed
+    valve_open: str = ""            # optional shut-off valve, e.g. "M8" (GRBL's coolant output: A3, the shield's CoolEn)
     valve_close: str = ""           # e.g. "M9"
-    # GRBL homes X and both Y motors to the front-left switches; never the pump. "" = no limit switches
-    # fitted yet: the app only unlocks GRBL and takes the gantry's current position as the origin.
+    # GRBL homes X and Y to the front-left switches; never the pump. "" = no limit switches fitted yet:
+    # the app only unlocks GRBL and takes the gantry's current position as the origin.
     home_cmd: str = "$H"
-    # Measured on the robot. scripts/grbl_settings.py --apply writes these into the board's GRBL
-    # settings ($100-$104, $3, $5) together with the travel, speeds and homing above.
-    xy_steps_per_mm: float = 80.0       # 3200 steps per turn (team's MKS test sketches) / 40 mm (GT2 belt, 20 teeth)
+    # Measured on the robot. scripts/grbl_settings.py --apply writes these into the Arduino's GRBL
+    # settings ($100-$102, $3, $5) together with the travel, speeds and homing above.
+    x_steps_per_mm: float = 80.0        # 3200 steps per turn (A4988, all three jumpers: 1/16) / 40 mm (GT2, 20 teeth)
+    y_steps_per_mm: float = 80.0        # both Y motors at 1/16 (Y: TMC2209, M0+M1; A: A4988, all three), same as X
     pump_steps_per_unit: float = 6400.0  # one turn per unit: ME360 test sketch's E1 value, not yet checked on the pump
-    dir_invert_mask: int = 4            # flip a motor: 1 = X, 2 = Y, 4 = second Y motor, 16 = pump
-    limit_pins_invert: bool = False     # False: normally-open switches to GND; True: normally-closed
+    pump_max_steps_s: float = 5333.0     # pump's top speed for jogs and priming ($112): 800 motor RPM at 1/2 step (the sketch ran 250)
+    dir_invert_mask: int = 0            # flip an axis: 1 = X, 2 = both Y motors, 4 = pump
+    limit_pins_invert: bool = False     # keep False: firmware edit 5 reads the NC X and Y switches; True inverts the empty pins too
 
 
 @dataclass
@@ -138,7 +142,7 @@ class CameraConfig:
 class MachineConfig:
     # X, Y nozzle travel: the clear travel, X -85..+90 and Y -145..+145 mm from the middle (collision checks in
     # 5 mm steps; X: scripts/carriage_model.py --travel), counted from the front-left stops
-    workspace_mm: tuple = (175.0, 290.0)
+    workspace_mm: tuple = (175.0, 288.0)         # both measured end to end after homing on the robot (10 Dec)
     pancake_center_mm: tuple = (85.0, 145.0)      # the nozzle with both axes in the middle; the camera refines it
     default_diameter_mm: float = 150.0
     min_diameter_mm: float = 80.0
@@ -157,7 +161,7 @@ class MachineConfig:
     mirror_for_flip: bool = True                  # art is drawn mirrored, then flipped
     # Seconds to wait after each shade layer so it browns darker than the next one.
     layer_dwell_s: dict = field(default_factory=lambda: {"dark": 30.0, "medium": 12.0, "light": 0.0})
-    park_mm: tuple = (0.0, 290.0)                 # head parks at the rear-left stops for photos
+    park_mm: tuple = (0.0, 285.0)                 # head parks near the rear-left stops for photos, 3 mm short of the end
     extruder: ExtruderConfig = field(default_factory=ExtruderConfig)
     z: ZConfig = field(default_factory=ZConfig)
     gcode: GcodeConfig = field(default_factory=GcodeConfig)

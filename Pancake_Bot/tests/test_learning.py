@@ -12,6 +12,8 @@ from pancakebot.sim.plant import PlantTruth
 
 def test_class_ilc_improves_on_new_designs(cfg):
     """Different words every trial: learning must generalise, not memorise."""
+    cfg.park_mm = (0.0, 290.0)      # the park seeds the stroke order (planner.py), and these word sets' learning
+                                    # margins depend on it: keep the order these thresholds were set with
     cfg.extruder.pressure_relief = False                    # leave the pump's lag for the ILC to learn
     cfg.extruder.start_lead = False                         # ... and its dead time
     r = Runner(SimMachine(cfg, PlantTruth.preset("rev_g5")), cfg, Learner(path=None))
@@ -55,6 +57,8 @@ def test_sysid_tells_a_laggy_dispenser_apart(cfg):
 
 def test_shared_model_carries_over_to_new_classes(cfg):
     """The pump is the same for every class: what text teaches, a logo starts with."""
+    cfg.park_mm = (0.0, 290.0)      # the park seeds the stroke order (planner.py), and these word sets' learning
+                                    # margins depend on it: keep the order these thresholds were set with
     for shared in (True, False):
         L = Learner(path=None, cfg=LearnerConfig(shared=shared))
         Runner(SimMachine(cfg), cfg, L).run(compose(DesignSpec(text_lines=["HELLO"]), cfg)[0], "class")

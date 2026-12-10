@@ -1,4 +1,4 @@
-"""Pretend to be the robot's MKS board (grbl-Mega-5X), to try the app's robot path with no hardware.
+"""Pretend to be the robot's Arduino (grbl-Mega-5X), to try the app's robot path with no hardware.
 
   python scripts/fake_arduino.py              # Mac/Linux: prints a port like /dev/ttys012
   python scripts/fake_arduino.py --tcp 2323   # Windows (no pseudo-terminals): socket://127.0.0.1:2323
@@ -25,7 +25,7 @@ def main():
     if not tcp and sys.platform == "win32":
         sys.exit("Windows has no pseudo-terminals: run it with --tcp 2323")
     fake = FakeGrbl(cfg, speedup=a.speedup, network=tcp, tcp_port=a.tcp or 0).start()
-    print(f"fake MKS board (grbl-Mega-5X, {a.speedup:g}x speed) on {fake.port} - Ctrl+C to stop", flush=True)
+    print(f"fake Arduino (grbl-Mega-5X, {a.speedup:g}x speed) on {fake.port} - Ctrl+C to stop", flush=True)
     try:
         while True:
             time.sleep(1)
