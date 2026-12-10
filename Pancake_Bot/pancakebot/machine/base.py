@@ -26,6 +26,11 @@ class Machine(ABC):
     def run_program(self, lines: list[str], progress=None) -> None:
         """Execute G-code and block until all motion has finished."""
 
+    def to_photo_spot(self) -> None:
+        """Home if not yet homed, then park out of the camera's view (machine.park_mm)."""
+        from ..gcode import park_program
+        self.run_program(park_program(self.cfg))
+
     @abstractmethod
     def capture(self) -> np.ndarray:
         """BGR frame from the overhead camera."""

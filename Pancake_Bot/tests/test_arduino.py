@@ -260,3 +260,13 @@ def test_settings_are_compared_the_way_grbl_prints_them():
     actual[3] = 5.0
     assert grbl.differences(cfg, actual) == [f"$3 (direction invert) is 5, not {cfg.gcode.dir_invert_mask}"]
     assert grbl.parse_setting("$100=80.000") == (100, 80.0) and grbl.parse_setting("ok") is None
+
+
+def test_the_first_photo_waits_for_homing_and_park(arduino):
+    """Photos are compared with the empty-pan photo, so the gantry must already be homed and parked for that one."""
+    f, m = arduino
+    assert not m.homed
+    m.to_photo_spot()
+    assert m.homed and np.allclose(m.mpos[:2], m.cfg.park_mm, atol=0.01)
+    sent = [s.upper() for s in f.received]
+    assert sent.index("$H") < max(i for i, s in enumerate(sent) if s.startswith("G0"))

@@ -161,7 +161,7 @@ class MachineConfig:
     mirror_for_flip: bool = True                  # art is drawn mirrored, then flipped
     # Seconds to wait after each shade layer so it browns darker than the next one.
     layer_dwell_s: dict = field(default_factory=lambda: {"dark": 30.0, "medium": 12.0, "light": 0.0})
-    park_mm: tuple = (0.0, 285.0)                 # head parks near the rear-left stops for photos, 3 mm short of the end
+    park_mm: tuple = (0.0, 0.0)                   # photos are taken here: the home corner, opposite the camera at the back
     extruder: ExtruderConfig = field(default_factory=ExtruderConfig)
     z: ZConfig = field(default_factory=ZConfig)
     gcode: GcodeConfig = field(default_factory=GcodeConfig)

@@ -34,6 +34,9 @@ class SimMachine(Machine):
         self.motion_log = []
         self._stopped = False
 
+    def to_photo_spot(self):
+        self.parser.pos[:2] = self.cfg.park_mm          # the simulated gantry is never out of place
+
     def run_program(self, lines, progress=None):
         if self._stopped:
             return

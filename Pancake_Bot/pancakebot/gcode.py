@@ -188,6 +188,15 @@ class GcodeWriter:
             self.emit(f"G4 S{seconds:.2f}")
 
 
+def park_program(cfg: MachineConfig) -> list[str]:
+    """Just the move to park, where every photo is taken."""
+    w = GcodeWriter(cfg)
+    w.emit("G21")
+    w.emit("G90")
+    w.park()
+    return w.lines
+
+
 def layer_program(job: Job, layer_idx: int, cfg: MachineConfig) -> list[str]:
     w = GcodeWriter(cfg)
     w.header(layer_idx, job.shades[layer_idx])

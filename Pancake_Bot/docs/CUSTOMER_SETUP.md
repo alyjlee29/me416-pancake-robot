@@ -63,8 +63,8 @@ The robot homes (each axis moves until it finds its switch), and the camera chec
 *Why:* this catches loose wiring, shipping damage or a blocked camera before any batter is used.
 
 **7. Prime and calibrate.**
-The customer loads batter and heats the pan. The robot fills the batter line, then pipes 9 dots, and the
-camera measures where they landed.
+The customer loads batter and heats the pan. The robot fills the batter line, homes, photographs the empty pan
+from the front-left corner (out of the camera's view), pipes 9 dots, and photographs them from the same spot.
 *Why:* the camera has to learn how its pixels map to the robot's millimetres, and that differs in every
 kitchen. This is the existing **Calibrate camera** step, so no printed markers are needed. It's done once,
 and again only if the camera gets bumped. Filling the line first means the first stroke isn't empty.

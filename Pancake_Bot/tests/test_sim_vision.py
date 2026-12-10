@@ -154,3 +154,35 @@ def test_stopped_pancake_is_not_a_result():
     assert L.data["machine"]["history"] == []
     L.update_from_trial(None, TrialMeasurement(), "off")                   # "Don't learn": still a result
     assert len(L.data["machine"]["history"]) == 1
+
+
+def test_calibration_photographs_both_frames_from_park_and_refuses_a_blank_photo(cfg):
+    from pancakebot.vision.calibration import CalibrationError
+
+    class Logged(SimMachine):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            self.log = []
+
+        def to_photo_spot(self):
+            self.log.append("park")
+            super().to_photo_spot()
+
+        def run_program(self, lines, progress=None):
+            self.log.append("dots")
+            super().run_program(lines, progress)
+
+        def capture(self):
+            self.log.append(("photo", tuple(self.parser.pos[:2])))
+            return super().capture()
+
+    m = Logged(cfg, PlantTruth.preset("ideal"))
+    Runner(m, cfg, Learner(path=None)).calibrate_camera()
+    spot = tuple(cfg.park_mm)
+    assert m.log == ["park", ("photo", spot), "dots", ("photo", spot)]
+
+    m = Logged(cfg, PlantTruth.preset("ideal"))
+    m.capture = lambda: np.zeros((cfg.camera.height, cfg.camera.width, 3), np.uint8)   # lens covered
+    with pytest.raises(CalibrationError, match="blank"):
+        Runner(m, cfg, Learner(path=None)).calibrate_camera()
+    assert "dots" not in m.log                            # no batter used

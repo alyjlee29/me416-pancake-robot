@@ -133,7 +133,7 @@ def test_default_config_is_the_prototype(cfg):
     from pancakebot.config import MachineConfig
     assert MachineConfig.load().to_dict() == cfg.to_dict()
     assert cfg.workspace_mm == (175.0, 288.0) and cfg.pancake_center_mm == (85.0, 145.0)   # Y measured on the robot
-    assert cfg.park_mm == (0.0, 285.0) and cfg.pan.rim_diameter_mm == 254.0
+    assert cfg.park_mm == (0.0, 0.0) and cfg.pan.rim_diameter_mm == 254.0
     assert not cfg.z.enabled and cfg.z.draw_mm == 60.0      # no Z, nozzle ~5-7 cm over the pan
     # the biggest pancake fits the travel with the pan where the CAD has it
     d, _ = compose(DesignSpec(text_lines=["HI"], diameter_mm=cfg.max_diameter_mm), cfg)

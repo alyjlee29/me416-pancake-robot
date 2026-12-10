@@ -76,6 +76,13 @@ def _geometry(cfg: MachineConfig) -> dict:
             "pancake_center_mm": [float(v) for v in cfg.pancake_center_mm]}
 
 
+def check_setup_photo(img: np.ndarray) -> None:
+    """Stop before any batter is used if the empty-pan photo is blank (lens covered, no light, wrong camera)."""
+    if cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).std() < 4.0:
+        raise CalibrationError("the camera's photo of the empty pan is blank: uncover the lens, turn on a light or "
+                               "pick the right camera (python scripts/camera_check.py --list), then calibrate again")
+
+
 def solve_dots(before: np.ndarray, after: np.ndarray, cfg: MachineConfig, center=None,
                max_err_mm: float = 2.0) -> Calibration:
     """Find the 9 dots (difference of camera frames before/after dispensing) and
@@ -178,9 +185,10 @@ def _refine_floor(gray: np.ndarray, calib: Calibration, c0_mm: np.ndarray, r_mm:
     looks bigger and shifted toward the side away from the camera. With straight walls (the
     CAD's 10" pan) it falls inside the radius search band. Refine with the configured floor
     radius: the centre where a circle of that radius crosses a brightness step at the most
-    angles, searched within search_mm of the Hough centre (1 mm grid, then 0.1 mm). Steps are
+    angles, searched within search_mm of the Hough centre (1 mm grid, then 0.25 mm). Steps are
     capped at step_cap grey levels, so the bright rim line can't outvote a faint floor edge
-    that runs all the way round."""
+    that runs all the way round. The score is flat for ~2 mm round the true centre, so the middle of that
+    flat top is taken, not its first point."""
     a = np.linspace(0, 2 * np.pi, 180, endpoint=False)
     ring = np.c_[np.cos(a), np.sin(a)]
     r, d = r_mm * calib.ppm, edge_mm * calib.ppm
@@ -193,8 +201,11 @@ def _refine_floor(gray: np.ndarray, calib: Calibration, c0_mm: np.ndarray, r_mm:
             xy = C[:, None, :] + rad * ring[None, :, :]
             return cv2.remap(gray, xy[..., 0].astype(np.float32), xy[..., 1].astype(np.float32),
                              cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
-        return C[np.argmax(np.minimum(np.abs(sample(r + d) - sample(r - d)), step_cap).mean(1))]
+        s = np.minimum(np.abs(sample(r + d) - sample(r - d)), step_cap).mean(1)
+        k = int(np.argmax(s))
+        top = (s >= 0.99 * s[k]) & (np.linalg.norm(C - C[k], axis=1) <= 3.0 * calib.ppm)
+        return C[top].mean(0)
 
     c = best(calib.mm_to_rect_px(c0_mm), search_mm, 1.0)
-    c = best(c, 1.0, 0.1)
+    c = best(c, 3.0, 0.25)
     return calib.lo + c / calib.ppm

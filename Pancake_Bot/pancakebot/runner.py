@@ -18,7 +18,8 @@ from .geometry import Design
 from .learning.learner import Learner
 from .machine.base import Machine
 from .planner import Job, plan
-from .vision.autocal import PanFix, detect_pan, dot_program, load_calibration, save_calibration, solve_dots
+from .vision.autocal import (PanFix, check_setup_photo, detect_pan, dot_program, load_calibration, save_calibration,
+                             solve_dots)
 from .vision.calibration import Calibration, CalibrationError, calibrate
 from .vision.metrics import (TrialMeasurement, finalize, estimate_offset, measure_lines, rect_frame,
                              target_mask, tolerance_scores)
@@ -55,14 +56,18 @@ class Runner:
         return self.machine.kind in ("sim", "hil")       # simulated batter: free to make a mess
 
     def calibrate_camera(self, on_event=None) -> Calibration:
-        """Dispense 9 batter dots at known spots and solve camera px -> machine mm.
+        """Home, photograph the empty pan from park, dispense 9 batter dots at known spots, photograph
+        them from the same spot and solve camera px -> machine mm from the difference.
         Run once after mounting the camera or changing the leg height."""
         emit = on_event or (lambda e: None)
         cfg = self.cfg
         self.machine.new_pancake()
+        emit({"stage": "calibrating", "message": "homing, then a photo of the empty pan"})
+        self.machine.to_photo_spot()
         before = self.machine.capture()
+        check_setup_photo(before)
         emit({"stage": "calibrating", "message": "dispensing 9 calibration dots"})
-        self.machine.run_program(dot_program(cfg))
+        self.machine.run_program(dot_program(cfg))      # ends at park, where `before` was taken
         after = self.machine.capture()
         cal = solve_dots(before, after, cfg)
         save_calibration(cal, self.calib_path, cfg)
@@ -98,6 +103,7 @@ class Runner:
         if cfg.camera.calibration == "dots" and self.calib is None and self.auto_calibrate:
             self.calibrate_camera(on_event)
         self.machine.new_pancake()
+        self.machine.to_photo_spot()                     # the empty pan from where the layer photos are taken
         img0 = self.machine.capture()
         calib = self._calibration_for(img0)
         bg = calib.rectify(img0)
