@@ -6,7 +6,10 @@
 """
 from __future__ import annotations
 
+import shutil
+import traceback
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 import cv2
@@ -24,6 +27,8 @@ from .vision.calibration import Calibration, CalibrationError, calibrate
 from .vision.metrics import (TrialMeasurement, finalize, estimate_offset, measure_lines, rect_frame,
                              target_mask, tolerance_scores)
 from .vision.segment import segment
+
+KEEP_ATTEMPTS = 10                  # calibration attempts kept on disk, each ~3 MB
 
 
 @dataclass
@@ -61,15 +66,21 @@ class Runner:
         Run once after mounting the camera or changing the leg height."""
         emit = on_event or (lambda e: None)
         cfg = self.cfg
-        self.machine.new_pancake()
-        emit({"stage": "calibrating", "message": "homing, then a photo of the empty pan"})
-        self.machine.to_photo_spot()
-        before = self.machine.capture()
-        check_setup_photo(before)
-        emit({"stage": "calibrating", "message": "dispensing 9 calibration dots"})
-        self.machine.run_program(dot_program(cfg))      # ends at park, where `before` was taken
-        after = self.machine.capture()
-        cal = solve_dots(before, after, cfg)
+        frames = {}
+        try:
+            self.machine.new_pancake()
+            emit({"stage": "calibrating", "message": "homing, then a photo of the empty pan"})
+            self.machine.to_photo_spot()
+            frames["before"] = before = self.machine.capture()
+            check_setup_photo(before)
+            emit({"stage": "calibrating", "message": "dispensing 9 calibration dots"})
+            self.machine.run_program(dot_program(cfg))      # ends at park, where `before` was taken
+            frames["after"] = after = self.machine.capture()
+            cal = solve_dots(before, after, cfg)
+        except Exception as e:
+            self._record_attempt(frames, f"failed: {type(e).__name__}: {e}")
+            raise
+        self._record_attempt(frames, f"ok: residual {cal.reproj_err_mm:.2f} mm")
         save_calibration(cal, self.calib_path, cfg)
         self.calib = cal
         # registration learned against the old camera calibration no longer applies
@@ -81,6 +92,24 @@ class Runner:
                          + ("" if self.auto_calibrate else "Wipe the dots out of the pan.")})
         self.last_calibration_frames = {"dots_before": before, "dots_after": after}
         return cal
+
+    @property
+    def attempts_dir(self) -> Path:
+        """One folder per calibration, named by its time: its photos and result (data/calibration/camera_<kind>_attempts)."""
+        return self.calib_path.with_name(self.calib_path.stem + "_attempts")
+
+    def _record_attempt(self, frames: dict, result: str):
+        """Keep a calibration's photos (lossless, so it can be rerun) and result; only the last KEEP_ATTEMPTS."""
+        d = self.attempts_dir / datetime.now().strftime("%Y-%m-%d_%H-%M-%S-%f")
+        try:
+            d.mkdir(parents=True)
+            for name, img in frames.items():
+                cv2.imwrite(str(d / f"{name}.png"), img)
+            (d / "result.txt").write_text(result + "\n")
+            for old in sorted(p for p in self.attempts_dir.iterdir() if p.is_dir())[:-KEEP_ATTEMPTS]:
+                shutil.rmtree(old)
+        except OSError:
+            traceback.print_exc()                       # a full disk must not hide why the calibration failed
 
     def _calibration_for(self, img) -> Calibration:
         if self.cfg.camera.calibration == "markers":

@@ -239,3 +239,33 @@ def test_calibration_photographs_both_frames_from_park_and_refuses_a_blank_photo
     with pytest.raises(CalibrationError, match="blank"):
         Runner(m, cfg, Learner(path=None)).calibrate_camera()
     assert "dots" not in m.log                            # no batter used
+
+
+class NoBatter(SimMachine):
+    """The pump turns but nothing comes out (10 Dec: for a while no batter reached the pan)."""
+    def run_program(self, lines, progress=None):
+        pass
+
+
+def test_each_calibration_attempt_keeps_its_photos_and_result(cfg, tmp_path):
+    """Every calibration leaves its two photos and its result in data/calibration/camera_<kind>_attempts/,
+    failed or not, so a failure on the robot can be rerun at home (10 Dec: the failing photos were lost)."""
+    from pancakebot.vision.calibration import CalibrationError
+    path = tmp_path / "camera_sim.json"
+    cal = Runner(SimMachine(cfg, PlantTruth.preset("ideal")), cfg, Learner(path=None), calib_path=path).calibrate_camera()
+    with pytest.raises(CalibrationError, match="found 0 batter dots"):
+        Runner(NoBatter(cfg, PlantTruth.preset("ideal")), cfg, Learner(path=None), calib_path=path).calibrate_camera()
+    ok, failed = sorted((tmp_path / "camera_sim_attempts").iterdir())
+    assert (ok / "result.txt").read_text().startswith(f"ok: residual {cal.reproj_err_mm:.2f} mm")
+    assert "found 0 batter dots" in (failed / "result.txt").read_text()
+    again = solve_dots(cv2.imread(str(ok / "before.png")), cv2.imread(str(ok / "after.png")), cfg)
+    assert np.allclose(again.H_img2mm, cal.H_img2mm)                       # the photos it used, unchanged
+
+
+def test_only_the_last_10_calibration_attempts_are_kept(cfg, tmp_path):
+    from pancakebot.vision.calibration import CalibrationError
+    r = Runner(NoBatter(cfg, PlantTruth.preset("ideal")), cfg, Learner(path=None), calib_path=tmp_path / "camera_sim.json")
+    for _ in range(12):
+        with pytest.raises(CalibrationError):
+            r.calibrate_camera()
+    assert len(list((tmp_path / "camera_sim_attempts").iterdir())) == 10
