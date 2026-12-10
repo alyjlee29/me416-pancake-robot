@@ -61,6 +61,30 @@ def test_dot_calibration_without_markers(cfg):
     assert np.abs(cal.img_to_mm(px) - pts).max() < 0.5      # maps to *commanded* mm: offset absorbed
 
 
+def dot_photos(cfg):
+    """The simulated empty pan and the 9 calibration dots, photographed like the robot does."""
+    m = SimMachine(cfg, PlantTruth.preset("ideal"))
+    before = m.capture()
+    m.run_program(dot_program(cfg))
+    return m, before, m.capture()
+
+
+def calibration_error_mm(cal, m, cfg):
+    """Worst error over the pan, in commanded mm, of a calibration made on machine m."""
+    pts = np.asarray(cfg.pancake_center_mm) + np.array([[-100, -100], [100, -100], [100, 100], [-100, 100], [0, 0]], float)
+    px = cv2.perspectiveTransform((pts * m.truth.scale + m.truth.offset_mm).reshape(-1, 1, 2),
+                                  m.camera.H_mm2cam).reshape(-1, 2)
+    return np.abs(cal.img_to_mm(px) - pts).max()
+
+
+def test_dot_calibration_ignores_changes_outside_the_pan(cfg):
+    """Only the pan is searched for dots: on the robot, something that changed elsewhere in the picture
+    between the two photos was taken for a dot (10 Dec: residual 27.88 mm, so nothing was saved)."""
+    m, before, after = dot_photos(cfg)
+    after[:, :250] = (235, 240, 245)                   # a white sleeve over the left of the picture
+    assert calibration_error_mm(solve_dots(before, after, cfg), m, cfg) < 0.5
+
+
 def test_stale_sim_calibration_is_dropped(cfg, tmp_path):
     """A simulated camera is placed from the config, so its calibration must not outlive a
     geometry change; a real camera keeps its homography and only gets the new rectified frame."""

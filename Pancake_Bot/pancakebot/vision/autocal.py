@@ -88,12 +88,29 @@ def check_setup_photo(img: np.ndarray) -> None:
                                "pick the right camera (python scripts/camera_check.py --list), then calibrate again")
 
 
+def find_pan_px(img: np.ndarray) -> tuple[float, float, float] | None:
+    """The pan in camera pixels (x, y, radius), before any calibration: the strongest circle with a radius of
+    0.15-0.5 of the picture's height. None if there is none."""
+    gray = cv2.GaussianBlur(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), (0, 0), 2.0)
+    s = min(gray.shape)
+    c = cv2.HoughCircles(gray, cv2.HOUGH_GRADIENT, dp=2, minDist=s / 4, param1=60, param2=45,
+                         minRadius=int(0.15 * s), maxRadius=int(0.5 * s))
+    return None if c is None else tuple(float(v) for v in c[0][0])
+
+
 def solve_dots(before: np.ndarray, after: np.ndarray, cfg: MachineConfig, center=None,
                max_err_mm: float = 2.0) -> Calibration:
     """Find the 9 dots (difference of camera frames before/after dispensing) and
-    solve the homography camera px -> machine mm."""
+    solve the homography camera px -> machine mm. Dots are looked for only inside the pan, found in
+    `before`, so a hand or sleeve that moves elsewhere in the picture isn't taken for one (the whole
+    picture if no pan is found)."""
     c = np.asarray(center if center is not None else cfg.pancake_center_mm, float)
-    mask = segment(after, before, min_blob_px=8)
+    roi = None
+    pan = find_pan_px(before)
+    if pan is not None:
+        roi = np.zeros(before.shape[:2], np.uint8)
+        cv2.circle(roi, (round(pan[0]), round(pan[1])), round(pan[2]), 1, -1)
+    mask = segment(after, before, roi, min_blob_px=8)
     n, lab, stats, cents = cv2.connectedComponentsWithStats(mask, connectivity=8)
     if n - 1 < 9:
         raise CalibrationError(f"found {n - 1} batter dots, need 9 - is the camera seeing the pan?")
