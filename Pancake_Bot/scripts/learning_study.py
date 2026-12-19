@@ -25,7 +25,6 @@ for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB
     os.environ.setdefault(_v, "1")          # one core per worker process
 
 import argparse  # noqa: E402
-import dataclasses  # noqa: E402
 import json  # noqa: E402
 import shutil  # noqa: E402
 import sys  # noqa: E402
@@ -44,7 +43,12 @@ from pancakebot.design.spec import DesignSpec, IconSpec  # noqa: E402
 from pancakebot.geometry import arclength  # noqa: E402
 from pancakebot.learning import features as F  # noqa: E402
 from pancakebot.learning.learner import THETA_HI, THETA_LO, Learner, LearnerConfig  # noqa: E402
-from pancakebot.learning.sysid import identify, run_step_test, steady_width_mm, step_test_design  # noqa: E402
+from pancakebot.learning.sysid import (  # noqa: E402
+    identify,
+    run_step_test,
+    steady_width_mm,
+    step_test_design,
+)
 from pancakebot.learning.training import ensure_sample_logos, training_specs  # noqa: E402
 from pancakebot.machine.sim_machine import SimMachine, true_lines  # noqa: E402
 from pancakebot.runner import Runner  # noqa: E402

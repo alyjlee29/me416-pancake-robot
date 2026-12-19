@@ -56,7 +56,11 @@ def main():
         print(f"wrote {a.out}")
         return
 
-    from pancakebot.machine.serial_machine import SerialError, SerialMachine, find_arduino
+    from pancakebot.machine.serial_machine import (
+        SerialError,
+        SerialMachine,
+        find_arduino,
+    )
     port = a.port or cfg.gcode.port or find_arduino()
     if not port:
         sys.exit("give --port (the Arduino's port: /dev/cu.usbmodem... on a Mac, COM3 on Windows)")

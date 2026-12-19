@@ -2,7 +2,7 @@
 
 **Status: planned.** This page describes what owning a Pancake Bot should be like, and why each step is
 there. Today engineers run the same app from a clone of this repo (see the
-[quick start](../README.md#quick-start-view-the-simulation)); a one-click installer for customers isn't built yet.
+[quick start](../../README.md#run-the-simulation)); a one-click installer for customers isn't built yet.
 
 ## How it works
 

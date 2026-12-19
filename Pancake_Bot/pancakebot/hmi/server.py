@@ -37,11 +37,11 @@ from ..learning import features as F  # noqa: E402
 from ..learning.learner import CLASSES, Learner  # noqa: E402
 from ..learning.training import train  # noqa: E402
 from ..llm.intent import interpret, llm_configured  # noqa: E402
-from .motion import planned_motion, run_motion  # noqa: E402
 from ..machine.sim_machine import SimMachine  # noqa: E402
 from ..planner import plan  # noqa: E402
 from ..runner import Runner  # noqa: E402
 from ..sim.plant import PlantTruth  # noqa: E402
+from .motion import planned_motion, run_motion  # noqa: E402
 
 STATIC = Path(__file__).parent / "static"
 PKG = Path(__file__).resolve().parent.parent
@@ -278,7 +278,6 @@ def create_app(cfg: MachineConfig | None = None, allowed_hosts=()) -> FastAPI:
     # ------------------------------------------------------------ design
     @app.get("/api/info")
     def info():
-        import os
         return {"shapes": shapes.NAMES, "classes": list(CLASSES), "features": list(F.FEATURES),
                 "machine": st.machine.status(), "busy": st.busy,
                 "llm": llm_configured(),
@@ -481,6 +480,7 @@ def create_app(cfg: MachineConfig | None = None, allowed_hosts=()) -> FastAPI:
 
 def main():
     import argparse
+
     import uvicorn
     ap = argparse.ArgumentParser(description="Pancake Bot HMI")
     ap.add_argument("--host", default="127.0.0.1")

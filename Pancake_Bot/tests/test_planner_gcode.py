@@ -120,6 +120,7 @@ def test_fixed_nozzle_never_moves(cfg):
 
 def test_fixed_nozzle_too_low_for_the_pan_wall_is_refused(cfg):
     import pytest
+
     from pancakebot.gcode import WorkspaceError
     cfg.z.draw_mm = 30.0                                   # under a 40 mm wall: parking outside the pan would hit it
     d, _ = compose(DesignSpec(text_lines=["HI"]), cfg)
@@ -181,6 +182,7 @@ def test_trajectory_respects_feed_and_corners(cfg):
 
 def test_gcode_refuses_moves_outside_workspace(cfg):
     import pytest
+
     from pancakebot.gcode import WorkspaceError
     d, _ = compose(DesignSpec(text_lines=["HI"]), cfg)
     job = plan(d.translated(250.0, 0.0), cfg, Learner(path=None))      # pan far off to one side

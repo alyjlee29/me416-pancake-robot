@@ -1,7 +1,6 @@
 .venv/
 __pycache__/
 .pytest_cache/
-.DS_Store
 scratch_out/
 data/uploads/
 data/learned/

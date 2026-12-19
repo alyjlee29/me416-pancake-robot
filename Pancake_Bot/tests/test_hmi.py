@@ -188,6 +188,7 @@ def test_motion_playback(client):
     assert m["batter"]["png"] and m["camera_mm"] is not None
     # the batter map decodes and holds both layers, timed inside the job
     import base64
+
     import cv2
     import numpy as np
     img = cv2.imdecode(np.frombuffer(base64.b64decode(m["batter"]["png"]), np.uint8), cv2.IMREAD_COLOR)

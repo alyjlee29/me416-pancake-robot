@@ -14,7 +14,14 @@ import numpy as np
 from ..config import DATA_DIR, MachineConfig
 from ..geometry import Design, Layer, Stroke
 from . import font, shapes
-from .raster import RasterFrame, concentric_fill, contour_strokes, inset, polys_to_mask, skeleton_strokes
+from .raster import (
+    RasterFrame,
+    concentric_fill,
+    contour_strokes,
+    inset,
+    polys_to_mask,
+    skeleton_strokes,
+)
 from .spec import UPLOAD_ID, DesignSpec, classify
 
 UPLOAD_DIR = DATA_DIR / "uploads"

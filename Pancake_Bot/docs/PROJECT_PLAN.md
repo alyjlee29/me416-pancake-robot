@@ -58,7 +58,7 @@ learner; it only sees camera images.
 ![learning curves](../results/learning_curves.png)
 
 **Dispenser: the batter carriage (ME team's assembly, 3 Dec; [`x_carriage/README.md`](x_carriage/README.md)).**
-It replaces the Rev G5 review design ([`X_carriage_RevG5_review.pdf`](../X_carriage_RevG5_review.pdf), 30 Nov) and the earlier
+It replaces the Rev G5 review design ([`X_carriage_RevG5_review.pdf`](x_carriage/X_carriage_RevG5_review.pdf), 30 Nov) and the earlier
 pump + hose and syringe concepts. The carriage rides the X beam on four Ø24 V-wheels. A hanger under it carries a
 peristaltic pump on its NEMA 17 (GT2 rotor, two 608 rollers, Ø9.5 tube) and, behind the beam, a 60 × 50 × 125 mm
 bottle (≤ 145 mL) that feeds it by gravity. The pump pushes batter straight down into a Ø6.35 steel-tube nozzle,

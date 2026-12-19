@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from pancakebot.config import MachineConfig, ROOT  # noqa: E402
+from pancakebot.config import ROOT, MachineConfig  # noqa: E402
 from pancakebot.design.compose import compose  # noqa: E402
 from pancakebot.design.spec import DesignSpec, IconSpec  # noqa: E402
 from pancakebot.learning.learner import Learner  # noqa: E402

@@ -23,7 +23,6 @@ from .geometry import turn_angles
 from .learning import features as F
 from .planner import Job, PlannedStroke
 
-
 PAN_WALL_CLEARANCE_MM = 5.0     # a fixed nozzle must pass at least this far over the pan wall
 
 

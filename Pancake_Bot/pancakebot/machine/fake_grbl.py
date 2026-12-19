@@ -75,7 +75,7 @@ class FakeGrbl:
             self.port = f"socket://127.0.0.1:{self.listener.getsockname()[1]}"
             self.master = self.slave = None
         else:
-            import tty                  # Unix only; the network mode also works on Windows
+            import tty  # Unix only; the network mode also works on Windows
             self.master, self.slave = os.openpty()
             tty.setraw(self.slave)
             tty.setraw(self.master)

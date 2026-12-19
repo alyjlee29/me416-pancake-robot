@@ -11,7 +11,12 @@ from pancakebot.config import MachineConfig  # noqa: E402
 @pytest.fixture(autouse=True)
 def isolated_data(tmp_path, monkeypatch):
     """Tests never read or write the real data/ folder (calibrations, learned params)."""
+    import pancakebot.design.compose
+    import pancakebot.learning.training
     import pancakebot.runner
+
+    monkeypatch.setattr(pancakebot.design.compose, "UPLOAD_DIR", tmp_path / "uploads")
+    monkeypatch.setattr(pancakebot.learning.training, "UPLOAD_DIR", tmp_path / "uploads")
     monkeypatch.setattr(pancakebot.runner, "DATA_DIR", tmp_path)
 
 

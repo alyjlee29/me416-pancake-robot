@@ -124,7 +124,7 @@ OCCASIONS = [
     (r"welcome", lambda n: ["WELCOME"] + ([n] if n else []), [("house", "top", "small")]),
 ]
 STOP = {"I", "A", "MY", "THE", "ME", "WE", "IT", "AND", "FOR", "TO", "PLEASE", "PANCAKE", "CAKE", "HAPPY",
-        "BIRTHDAY", "LOVE", "YOU", "WANT", "MAKE", "WITH", "ON", "OF", "MOM", "DAD", "MY"}
+        "BIRTHDAY", "LOVE", "YOU", "WANT", "MAKE", "WITH", "ON", "OF", "MOM", "DAD"}
 
 
 def _name(prompt: str) -> str | None:

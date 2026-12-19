@@ -72,6 +72,11 @@ def dot_program(cfg: MachineConfig, center=None, small_turns=0.3, big_turns=0.9)
     return w.lines
 
 
+def simulated_dot_program(cfg: MachineConfig) -> list[str]:
+    """Keep the nine dots separate in the simulated batter spread model."""
+    return dot_program(cfg, small_turns=0.15, big_turns=0.45)
+
+
 def _frame(cfg: MachineConfig):
     return rect_bounds(cfg)
 
