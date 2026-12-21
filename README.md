@@ -48,9 +48,18 @@ In [our simulation experiment](Pancake_Bot/results/summary.md), the clearest imp
 
 On unfamiliar logos, the outlines still matched closely, but line-width error rose from 19% to 26%. We also [compared learning rates](Pancake_Bot/results/learning_study/summary.md) to see how the controller handled a slow pump or a change in flow. The pump model uses estimates, so these results describe the simulator.
 
+## Hardware
+
+![Motion control block diagram](hardware/motion-controller/exports/block_diagram.svg)
+
+An Arduino Mega 2560 runs grbl-Mega-5X and drives four NEMA 17 steppers through a CNC Shield V3: X, two Y motors moving as one, and the batter pump on Z. The laptop plans each pancake and streams G-code over USB, and the camera closes the loop between pours.
+
+[Schematic, pin map and BOM →](hardware/motion-controller/README.md)
+
 ## Explore the project
 
 - [Software guide](Pancake_Bot/README.md) covers the code, tests and experiments.
+- [Motion controller hardware](hardware/motion-controller/README.md) has the KiCad schematic, signal table and BOM.
 - [Carriage design](Pancake_Bot/docs/x_carriage/README.md) shows how the bottle, pump and nozzle fit on the gantry.
 - [Project plan](Pancake_Bot/docs/PROJECT_PLAN.md) connects the [course brief](Pancake_Bot/docs/project-brief.txt) and [customer survey](Pancake_Bot/docs/customer-survey.csv) to the design.
 - [Arduino setup](Pancake_Bot/firmware/grbl/README.md) covers wiring, firmware and first motion. Read it before connecting the robot. The controller uses its Z channel for the pump, so standard Z homing would run the pump.
