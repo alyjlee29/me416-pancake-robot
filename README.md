@@ -1,8 +1,14 @@
 # Pancake Bot
 
+https://github.com/user-attachments/assets/5e169b6a-b4d9-4f88-b7d7-9f0240a2d63a
+
 For our ME 416 project, we built a robot that draws pictures in pancake batter. The trick is to draw backwards. The first lines spend the longest on the griddle, so they turn into the dark details. The robot pours the rest of the pancake over them, and you flip it to reveal the design.
 
-![CAD rendering of the gantry, batter dispenser and pan](Pancake_Bot/pancakebot/hmi/static/img/robot.png)
+<p align="center">
+  <img src="Pancake_Bot/pancakebot/hmi/static/img/robot.png" width="45%" alt="CAD rendering of the robot">
+  <img src="docs/media/bot.png" width="45%" alt="The finished robot">
+</p>
+<p align="center"><em>CAD design (left) and the finished robot over the pan (right)</em></p>
 
 We wanted to know whether a robot could get better at pouring batter by looking at its last pancake. An overhead camera measures where each line landed and how wide it came out. The controller uses those measurements to adjust the pump and the path for the next pour.
 
@@ -55,6 +61,10 @@ On unfamiliar logos, the outlines still matched closely, but line-width error ro
 An Arduino Mega 2560 runs grbl-Mega-5X and drives four NEMA 17 steppers through a CNC Shield V3: X, two Y motors moving as one, and the batter pump on Z. The laptop plans each pancake and streams G-code over USB, and the camera closes the loop between pours.
 
 [Schematic, pin map and BOM →](hardware/motion-controller/README.md)
+<p align="center">
+  <img src="docs/media/WIP.jpg" width="50%" alt="Electronics bring-up on the bench">
+</p>
+<p align="center"><em>Bench bring-up: motors and drivers tested at 12 V from a bench supply, with driver current set using a multimeter</em></p>
 
 ## Explore the project
 
