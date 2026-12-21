@@ -6,7 +6,7 @@ For our ME 416 project, we built a robot that draws pictures in pancake batter. 
 
 <p align="center">
   <img src="Pancake_Bot/pancakebot/hmi/static/img/robot.png" width="45%" alt="CAD rendering of the robot">
-  <img src="docs/media/bot.png" width="45%" alt="The finished robot">
+  <img src="media/bot.png" width="45%" alt="The finished robot">
 </p>
 <p align="center"><em>CAD design (left) and the finished robot over the pan (right)</em></p>
 
@@ -62,7 +62,7 @@ An Arduino Mega 2560 runs grbl-Mega-5X and drives four NEMA 17 steppers through 
 
 [Schematic, pin map and BOM →](hardware/motion-controller/README.md)
 <p align="center">
-  <img src="docs/media/WIP.jpg" width="50%" alt="Electronics bring-up on the bench">
+  <img src="media/WIP.jpeg" width="50%" alt="Electronics bring-up on the bench">
 </p>
 <p align="center"><em>Bench bring-up: motors and drivers tested at 12 V from a bench supply, with driver current set using a multimeter</em></p>
 
