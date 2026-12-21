@@ -1,0 +1,10 @@
+Ref,Qty,Value,Description,Notes
+A1,1,Arduino Mega 2560,Motion controller MCU board,"grbl-Mega-5X, 3 axes, shield pin map"
+A2,1,CNC Shield V3,Protoneer V3.00 clone driver carrier,Stacked on A1's first headers
+U1 U3 U4,3,A4988,Stepper driver module,"X and A at 1/16, Z (pump) at 1/2; Vref = 0.8 x I"
+U2,1,TMC2209 V1.3,Stepper driver module (standalone STEP/DIR),"Y at 1/16; Vref = 1.41 x I(rms)"
+JP1 JP2,2,Jumper cap,A-slot clone jumpers,Copy Y STEP and DIR to the A slot
+J1,1,Screw terminal (on A2),12 V motor supply input,Shield terminal rated 12-36 V
+SW1 SW2,2,Mechanical endstop (NC),X- and Y- home switches,"Switch to GND, inverted in firmware"
+M1 M2 M3,3,NEMA 17,"Bipolar stepper: X, Y motor 1, Y motor 2",GT2 belt on 20-tooth pulleys
+M4,1,NEMA 17 + 26.85:1 planetary,Pump stepper,On GRBL Z

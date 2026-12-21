@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900" font-family="Arial, Helvetica, Liberation Sans, sans-serif">
+<defs><marker id="hb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#000000"/></marker><marker id="hr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#C00000"/></marker></defs>
+<rect width="1400" height="900" fill="#ffffff"/>
+<rect x="705" y="105" width="290" height="505" fill="none" stroke="#000000" stroke-width="1.2" stroke-dasharray="7 5"/>
+<polyline points="150,180 150,270" fill="none" stroke="#000000" stroke-width="1.6" marker-end="url(#hb)"/>
+<text x="160" y="230" font-size="13" text-anchor="start" fill="#000000">USB (video)</text>
+<polyline points="260,335 380,335" fill="none" stroke="#000000" stroke-width="1.6" marker-end="url(#hb)" marker-start="url(#hb)"/>
+<text x="320" y="325" font-size="13" text-anchor="middle" fill="#000000">USB serial</text>
+<polyline points="490,520 490,400" fill="none" stroke="#000000" stroke-width="1.6" marker-end="url(#hb)"/>
+<text x="500" y="465" font-size="13" text-anchor="start" fill="#000000">D9, D10</text>
+<polyline points="600,335 705,335" fill="none" stroke="#000000" stroke-width="1.6" marker-end="url(#hb)"/>
+<text x="652" y="325" font-size="13" text-anchor="middle" fill="#000000">STEP, DIR, EN</text>
+<polyline points="850,710 850,610" fill="none" stroke="#C00000" stroke-width="1.6" marker-end="url(#hr)"/>
+<text x="860" y="665" font-size="13" text-anchor="start" fill="#C00000">12 V</text>
+<polyline points="970,185 1090,185" fill="none" stroke="#C00000" stroke-width="1.6" marker-end="url(#hr)"/>
+<text x="1030" y="175" font-size="13" text-anchor="middle" fill="#C00000">2 coils</text>
+<polyline points="970,305 1090,305" fill="none" stroke="#C00000" stroke-width="1.6" marker-end="url(#hr)"/>
+<polyline points="970,425 1090,425" fill="none" stroke="#C00000" stroke-width="1.6" marker-end="url(#hr)"/>
+<polyline points="970,545 1090,545" fill="none" stroke="#C00000" stroke-width="1.6" marker-end="url(#hr)"/>
+<rect x="40" y="110" width="220" height="70" fill="#ffffff" stroke="#000000" stroke-width="1.4"/>
+<text x="150.0" y="141.0" font-size="14" text-anchor="middle" font-weight="bold">USB webcam</text>
+<text x="150.0" y="159.0" font-size="14" text-anchor="middle">Overhead, above the pan</text>
+<rect x="40" y="270" width="220" height="130" fill="#ffffff" stroke="#000000" stroke-width="1.4"/>
+<text x="150.0" y="313.0" font-size="14" text-anchor="middle" font-weight="bold">Laptop</text>
+<text x="150.0" y="331.0" font-size="14" text-anchor="middle">Python app: web HMI,</text>
+<text x="150.0" y="349.0" font-size="14" text-anchor="middle">path planner, G-code</text>
+<text x="150.0" y="367.0" font-size="14" text-anchor="middle">sender, vision + ILC</text>
+<rect x="380" y="270" width="220" height="130" fill="#ffffff" stroke="#000000" stroke-width="1.4"/>
+<text x="490.0" y="313.0" font-size="14" text-anchor="middle" font-weight="bold">Arduino Mega 2560</text>
+<text x="490.0" y="331.0" font-size="14" text-anchor="middle">ATmega2560, 16 MHz</text>
+<text x="490.0" y="349.0" font-size="14" text-anchor="middle">grbl-Mega-5X firmware</text>
+<text x="490.0" y="367.0" font-size="14" text-anchor="middle">(3 axes)</text>
+<rect x="380" y="520" width="220" height="70" fill="#ffffff" stroke="#000000" stroke-width="1.4"/>
+<text x="490.0" y="551.0" font-size="14" text-anchor="middle" font-weight="bold">Home switches</text>
+<text x="490.0" y="569.0" font-size="14" text-anchor="middle">X-, Y- (normally closed)</text>
+<rect x="730" y="150" width="240" height="70" fill="#ffffff" stroke="#000000" stroke-width="1.4"/>
+<text x="850.0" y="181.0" font-size="14" text-anchor="middle" font-weight="bold">X slot: A4988</text>
+<text x="850.0" y="199.0" font-size="14" text-anchor="middle">1/16 step</text>
+<rect x="730" y="270" width="240" height="70" fill="#ffffff" stroke="#000000" stroke-width="1.4"/>
+<text x="850.0" y="301.0" font-size="14" text-anchor="middle" font-weight="bold">Y slot: TMC2209</text>
+<text x="850.0" y="319.0" font-size="14" text-anchor="middle">1/16 step</text>
+<rect x="730" y="390" width="240" height="70" fill="#ffffff" stroke="#000000" stroke-width="1.4"/>
+<text x="850.0" y="421.0" font-size="14" text-anchor="middle" font-weight="bold">A slot: A4988</text>
+<text x="850.0" y="439.0" font-size="14" text-anchor="middle">1/16 step, clones Y</text>
+<rect x="730" y="510" width="240" height="70" fill="#ffffff" stroke="#000000" stroke-width="1.4"/>
+<text x="850.0" y="541.0" font-size="14" text-anchor="middle" font-weight="bold">Z slot: A4988</text>
+<text x="850.0" y="559.0" font-size="14" text-anchor="middle">1/2 step</text>
+<rect x="1090" y="150" width="250" height="70" fill="#ffffff" stroke="#000000" stroke-width="1.4"/>
+<text x="1215.0" y="181.0" font-size="14" text-anchor="middle" font-weight="bold">X axis motor</text>
+<text x="1215.0" y="199.0" font-size="14" text-anchor="middle">NEMA 17, GT2 belt</text>
+<rect x="1090" y="270" width="250" height="70" fill="#ffffff" stroke="#000000" stroke-width="1.4"/>
+<text x="1215.0" y="301.0" font-size="14" text-anchor="middle" font-weight="bold">Y motor 1</text>
+<text x="1215.0" y="319.0" font-size="14" text-anchor="middle">NEMA 17, GT2 belt</text>
+<rect x="1090" y="390" width="250" height="70" fill="#ffffff" stroke="#000000" stroke-width="1.4"/>
+<text x="1215.0" y="421.0" font-size="14" text-anchor="middle" font-weight="bold">Y motor 2</text>
+<text x="1215.0" y="439.0" font-size="14" text-anchor="middle">NEMA 17, GT2 belt</text>
+<rect x="1090" y="510" width="250" height="70" fill="#ffffff" stroke="#000000" stroke-width="1.4"/>
+<text x="1215.0" y="541.0" font-size="14" text-anchor="middle" font-weight="bold">Batter pump motor</text>
+<text x="1215.0" y="559.0" font-size="14" text-anchor="middle">NEMA 17 + 26.85:1 gearbox</text>
+<rect x="730" y="710" width="240" height="60" fill="#ffffff" stroke="#000000" stroke-width="1.4"/>
+<text x="850.0" y="736.0" font-size="14" text-anchor="middle" font-weight="bold">Power supply</text>
+<text x="850.0" y="754.0" font-size="14" text-anchor="middle">12 V DC</text>
+<text x="320" y="352" font-size="12" text-anchor="middle" fill="#444444">G-code / status</text>
+<text x="320" y="368" font-size="12" text-anchor="middle" fill="#444444">115200 baud</text>
+<text x="652" y="352" font-size="12" text-anchor="middle" fill="#444444">via shield headers</text>
+<text x="715" y="128" font-size="13" text-anchor="start" fill="#000000">CNC Shield V3 (on the Mega)</text>
+<text x="715" y="600" font-size="12" text-anchor="start" fill="#444444">Y&#x27;s STEP/DIR jumpered to the A slot</text>
+<line x1="40" y1="700" x2="80" y2="700" stroke="#000000" stroke-width="1.6"/><text x="90" y="704" font-size="13">Logic / data (5 V)</text>
+<line x1="40" y1="724" x2="80" y2="724" stroke="#C00000" stroke-width="1.6"/><text x="90" y="728" font-size="13">Motor power (12 V)</text>
+<rect x="1010" y="780" width="350" height="90" fill="#ffffff" stroke="#000000" stroke-width="1.4"/>
+<line x1="1010" y1="820" x2="1360" y2="820" stroke="#000000"/>
+<line x1="1010" y1="845" x2="1360" y2="845" stroke="#000000"/>
+<line x1="1185" y1="820" x2="1185" y2="870" stroke="#000000"/>
+<text x="1020" y="798" font-size="14" font-weight="bold">Motion Control System: Block Diagram</text>
+<text x="1020" y="814" font-size="12">Automated Food-Dispensing Gantry Robot</text>
+<text x="1020" y="837" font-size="12">Drawn by: Alyssa Lee</text>
+<text x="1195" y="837" font-size="12">Rev B</text>
+<text x="1020" y="862" font-size="12">Date: 2026-12-22</text>
+<text x="1195" y="862" font-size="12">Sheet 1 of 1</text>
+</svg>
